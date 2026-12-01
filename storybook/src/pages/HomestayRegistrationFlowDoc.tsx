@@ -9,7 +9,7 @@ interface HomestayRegistrationFlowDocProps {
 }
 
 // Official Snack ID with Multi-Step Flow (Step 1: Unit & Property Details, Step 2: Location)
-const SNACK_ID = 'z5JwvvoM-9t94lYOxo8PL';
+const SNACK_ID = 'Sjy54PU9cG5uFIuJlESUU';
 
 export const HomestayRegistrationFlowDoc: React.FC<HomestayRegistrationFlowDocProps> = ({ isDark }) => {
   const [isDownloadingZip, setIsDownloadingZip] = useState<boolean>(false);
@@ -1022,6 +1022,11 @@ export default function App() {
     if (formData.totalLettableRooms.trim() && (isNaN(roomCnt) || roomCnt < 1 || roomCnt > 20)) {
       errs.totalLettableRooms = 'Enter a valid room count between 1 and 20';
     }
+    if (!formData.ownership) errs.ownership = 'Please select ownership of property';
+    if (!formData.buildingPlanApproved) {
+      errs.buildingPlanApproved = 'Please select whether building plan is approved';
+    }
+    if (!formData.locationType) errs.locationType = 'Please select type of location';
 
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
@@ -1073,6 +1078,15 @@ export default function App() {
     if (!formData.permDistrict.length) errs.permDistrict = 'District is required';
     if (!formData.permSubDistrict.length) errs.permSubDistrict = 'Sub-district is required';
     if (!formData.permHouseStreet.trim()) errs.permHouseStreet = 'House or building number is required';
+    if (!formData.sameAsPermanent) {
+      errs.sameAsPermanent = 'Please confirm your correspondence address';
+    }
+    if (!formData.addressOutsideState) {
+      errs.addressOutsideState = 'Please confirm your current state status';
+    }
+    if (!formData.applyingCapacity) {
+      errs.applyingCapacity = 'Please select capacity in which you are applying';
+    }
 
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
@@ -1711,7 +1725,8 @@ export default function App() {
                 {/* Official UX4G DatePicker */}
                 <View style={styles.fieldSpacing}>
                   <Ux4gDatePicker
-                    label="Date of commencement *"
+                    label="Date of commencement"
+                    required
                     value={formData.dateOfCommencement}
                     onValueChange={(v) => updateField('dateOfCommencement', v)}
                     placeholder="Select date"
@@ -1783,51 +1798,80 @@ export default function App() {
 
                 {/* Ownership Radio Group */}
                 <View style={styles.radioGroup}>
-                  <Text style={styles.radioGroupLabel}>Ownership of Property*</Text>
-                  <View style={{ marginTop: 8 }}>
+                  <Text style={styles.radioGroupLabel}>
+                    Ownership of Property<Text style={{ color: UX4GColors.red }}>*</Text>
+                  </Text>
+                  <View style={{ marginTop: 8, gap: 8 }}>
                     <Ux4gRadioButton
                       label="Owned"
-                      selected={formData.ownership === 'owned'}
-                      onSelect={() => updateField('ownership', 'owned')}
+                      value="owned"
+                      groupValue={formData.ownership}
+                      onChanged={(val) => updateField('ownership', val)}
+                      color={UX4GColors.primary}
+                      status={errors.ownership ? 'error' : 'defaultStatus'}
                     />
                     <Ux4gRadioButton
                       label="Leased"
-                      selected={formData.ownership === 'leased'}
-                      onSelect={() => updateField('ownership', 'leased')}
+                      value="leased"
+                      groupValue={formData.ownership}
+                      onChanged={(val) => updateField('ownership', val)}
+                      color={UX4GColors.primary}
+                      status={errors.ownership ? 'error' : 'defaultStatus'}
                     />
                     <Ux4gRadioButton
                       label="Jointly owned"
-                      selected={formData.ownership === 'jointly'}
-                      onSelect={() => updateField('ownership', 'jointly')}
+                      value="jointly"
+                      groupValue={formData.ownership}
+                      onChanged={(val) => updateField('ownership', val)}
+                      color={UX4GColors.primary}
+                      status={errors.ownership ? 'error' : 'defaultStatus'}
                     />
                     <Ux4gRadioButton
                       label="Other"
-                      selected={formData.ownership === 'other'}
-                      onSelect={() => updateField('ownership', 'other')}
+                      value="other"
+                      groupValue={formData.ownership}
+                      onChanged={(val) => updateField('ownership', val)}
+                      color={UX4GColors.primary}
+                      status={errors.ownership ? 'error' : 'defaultStatus'}
                     />
                   </View>
+                  {errors.ownership && <Text style={styles.errorCaption}>{errors.ownership}</Text>}
                 </View>
 
                 {/* Building Plan Approved */}
                 <View style={styles.radioGroup}>
-                  <Text style={styles.radioGroupLabel}>Whether Building Plan Approved*</Text>
-                  <View style={{ marginTop: 8 }}>
+                  <Text style={styles.radioGroupLabel}>
+                    Whether Building Plan Approved<Text style={{ color: UX4GColors.red }}>*</Text>
+                  </Text>
+                  <View style={{ marginTop: 8, gap: 8 }}>
                     <Ux4gRadioButton
                       label="Yes"
-                      selected={formData.buildingPlanApproved === 'yes'}
-                      onSelect={() => updateField('buildingPlanApproved', 'yes')}
+                      value="yes"
+                      groupValue={formData.buildingPlanApproved}
+                      onChanged={(val) => updateField('buildingPlanApproved', val)}
+                      color={UX4GColors.primary}
+                      status={errors.buildingPlanApproved ? 'error' : 'defaultStatus'}
                     />
                     <Ux4gRadioButton
                       label="No"
-                      selected={formData.buildingPlanApproved === 'no'}
-                      onSelect={() => updateField('buildingPlanApproved', 'no')}
+                      value="no"
+                      groupValue={formData.buildingPlanApproved}
+                      onChanged={(val) => updateField('buildingPlanApproved', val)}
+                      color={UX4GColors.primary}
+                      status={errors.buildingPlanApproved ? 'error' : 'defaultStatus'}
                     />
                     <Ux4gRadioButton
                       label="Not applicable"
-                      selected={formData.buildingPlanApproved === 'na'}
-                      onSelect={() => updateField('buildingPlanApproved', 'na')}
+                      value="na"
+                      groupValue={formData.buildingPlanApproved}
+                      onChanged={(val) => updateField('buildingPlanApproved', val)}
+                      color={UX4GColors.primary}
+                      status={errors.buildingPlanApproved ? 'error' : 'defaultStatus'}
                     />
                   </View>
+                  {errors.buildingPlanApproved && (
+                    <Text style={styles.errorCaption}>{errors.buildingPlanApproved}</Text>
+                  )}
                 </View>
 
                 <View style={styles.fieldSpacing}>
@@ -1860,29 +1904,44 @@ export default function App() {
                 <Text style={styles.sectionHeading}>Category of Registration</Text>
 
                 <View style={styles.radioGroup}>
-                  <Text style={styles.radioGroupLabel}>Type of Location*</Text>
-                  <View style={{ marginTop: 8 }}>
+                  <Text style={styles.radioGroupLabel}>
+                    Type of Location<Text style={{ color: UX4GColors.red }}>*</Text>
+                  </Text>
+                  <View style={{ marginTop: 8, gap: 8 }}>
                     <Ux4gRadioButton
                       label="Municipal Corporation or Council"
-                      selected={formData.locationType === 'municipal'}
-                      onSelect={() => updateField('locationType', 'municipal')}
+                      value="municipal"
+                      groupValue={formData.locationType}
+                      onChanged={(val) => updateField('locationType', val)}
+                      color={UX4GColors.primary}
+                      status={errors.locationType ? 'error' : 'defaultStatus'}
                     />
                     <Ux4gRadioButton
                       label="Town & Country Planning, SADA or Nagar Panchayat"
-                      selected={formData.locationType === 'town_planning'}
-                      onSelect={() => updateField('locationType', 'town_planning')}
+                      value="town_planning"
+                      groupValue={formData.locationType}
+                      onChanged={(val) => updateField('locationType', val)}
+                      color={UX4GColors.primary}
+                      status={errors.locationType ? 'error' : 'defaultStatus'}
                     />
                     <Ux4gRadioButton
                       label="Gram Panchayat"
-                      selected={formData.locationType === 'gram'}
-                      onSelect={() => updateField('locationType', 'gram')}
+                      value="gram"
+                      groupValue={formData.locationType}
+                      onChanged={(val) => updateField('locationType', val)}
+                      color={UX4GColors.primary}
+                      status={errors.locationType ? 'error' : 'defaultStatus'}
                     />
                     <Ux4gRadioButton
                       label="Other"
-                      selected={formData.locationType === 'other_loc'}
-                      onSelect={() => updateField('locationType', 'other_loc')}
+                      value="other_loc"
+                      groupValue={formData.locationType}
+                      onChanged={(val) => updateField('locationType', val)}
+                      color={UX4GColors.primary}
+                      status={errors.locationType ? 'error' : 'defaultStatus'}
                     />
                   </View>
+                  {errors.locationType && <Text style={styles.errorCaption}>{errors.locationType}</Text>}
                 </View>
 
                 <View style={{ height: 20 }} />
@@ -1962,7 +2021,8 @@ export default function App() {
                       <View style={styles.distanceRow}>
                         <View style={{ flex: 1.2, marginRight: 10 }}>
                           <Ux4gInputField
-                            label="Distance *"
+                            label="Distance"
+                            required
                             size="large"
                             type="number"
                             value={lm.distance}
@@ -2014,11 +2074,12 @@ export default function App() {
                 <Text style={styles.sectionHeading}>Activities Offered</Text>
 
                 <Text style={styles.activitySubheading}>Tourism Activities</Text>
-                <View style={{ marginTop: 8 }}>
+                <View style={{ marginTop: 8, gap: 8 }}>
                   <Ux4gCheckbox
                     label="Guided local tours"
-                    checked={formData.tourismActivities.includes('guided')}
-                    onCheckChange={(chk) => {
+                    value={formData.tourismActivities.includes('guided')}
+                    activeColor={UX4GColors.primary}
+                    onChanged={(chk) => {
                       const cur = formData.tourismActivities;
                       updateField(
                         'tourismActivities',
@@ -2028,8 +2089,9 @@ export default function App() {
                   />
                   <Ux4gCheckbox
                     label="Cultural programmes"
-                    checked={formData.tourismActivities.includes('cultural')}
-                    onCheckChange={(chk) => {
+                    value={formData.tourismActivities.includes('cultural')}
+                    activeColor={UX4GColors.primary}
+                    onChanged={(chk) => {
                       const cur = formData.tourismActivities;
                       updateField(
                         'tourismActivities',
@@ -2039,8 +2101,9 @@ export default function App() {
                   />
                   <Ux4gCheckbox
                     label="Regional cuisine"
-                    checked={formData.tourismActivities.includes('cuisine')}
-                    onCheckChange={(chk) => {
+                    value={formData.tourismActivities.includes('cuisine')}
+                    activeColor={UX4GColors.primary}
+                    onChanged={(chk) => {
                       const cur = formData.tourismActivities;
                       updateField(
                         'tourismActivities',
@@ -2050,8 +2113,9 @@ export default function App() {
                   />
                   <Ux4gCheckbox
                     label="Other"
-                    checked={formData.tourismActivities.includes('other')}
-                    onCheckChange={(chk) => {
+                    value={formData.tourismActivities.includes('other')}
+                    activeColor={UX4GColors.primary}
+                    onChanged={(chk) => {
                       const cur = formData.tourismActivities;
                       updateField(
                         'tourismActivities',
@@ -2074,11 +2138,12 @@ export default function App() {
                 )}
 
                 <Text style={[styles.activitySubheading, { marginTop: 16 }]}>Adventure Activities</Text>
-                <View style={{ marginTop: 8 }}>
+                <View style={{ marginTop: 8, gap: 8 }}>
                   <Ux4gCheckbox
                     label="Trekking"
-                    checked={formData.adventureActivities.includes('trekking')}
-                    onCheckChange={(chk) => {
+                    value={formData.adventureActivities.includes('trekking')}
+                    activeColor={UX4GColors.primary}
+                    onChanged={(chk) => {
                       const cur = formData.adventureActivities;
                       updateField(
                         'adventureActivities',
@@ -2088,8 +2153,9 @@ export default function App() {
                   />
                   <Ux4gCheckbox
                     label="Water sports"
-                    checked={formData.adventureActivities.includes('water')}
-                    onCheckChange={(chk) => {
+                    value={formData.adventureActivities.includes('water')}
+                    activeColor={UX4GColors.primary}
+                    onChanged={(chk) => {
                       const cur = formData.adventureActivities;
                       updateField(
                         'adventureActivities',
@@ -2099,8 +2165,9 @@ export default function App() {
                   />
                   <Ux4gCheckbox
                     label="Camping"
-                    checked={formData.adventureActivities.includes('camping')}
-                    onCheckChange={(chk) => {
+                    value={formData.adventureActivities.includes('camping')}
+                    activeColor={UX4GColors.primary}
+                    onChanged={(chk) => {
                       const cur = formData.adventureActivities;
                       updateField(
                         'adventureActivities',
@@ -2110,8 +2177,9 @@ export default function App() {
                   />
                   <Ux4gCheckbox
                     label="Other"
-                    checked={formData.adventureActivities.includes('other')}
-                    onCheckChange={(chk) => {
+                    value={formData.adventureActivities.includes('other')}
+                    activeColor={UX4GColors.primary}
+                    onChanged={(chk) => {
                       const cur = formData.adventureActivities;
                       updateField(
                         'adventureActivities',
@@ -2134,11 +2202,12 @@ export default function App() {
                 )}
 
                 <Text style={[styles.activitySubheading, { marginTop: 16 }]}>Entertainment Activities</Text>
-                <View style={{ marginTop: 8 }}>
+                <View style={{ marginTop: 8, gap: 8 }}>
                   <Ux4gCheckbox
                     label="Indoor games"
-                    checked={formData.entertainmentActivities.includes('indoor')}
-                    onCheckChange={(chk) => {
+                    value={formData.entertainmentActivities.includes('indoor')}
+                    activeColor={UX4GColors.primary}
+                    onChanged={(chk) => {
                       const cur = formData.entertainmentActivities;
                       updateField(
                         'entertainmentActivities',
@@ -2148,8 +2217,9 @@ export default function App() {
                   />
                   <Ux4gCheckbox
                     label="Outdoor games"
-                    checked={formData.entertainmentActivities.includes('outdoor')}
-                    onCheckChange={(chk) => {
+                    value={formData.entertainmentActivities.includes('outdoor')}
+                    activeColor={UX4GColors.primary}
+                    onChanged={(chk) => {
                       const cur = formData.entertainmentActivities;
                       updateField(
                         'entertainmentActivities',
@@ -2159,8 +2229,9 @@ export default function App() {
                   />
                   <Ux4gCheckbox
                     label="Live music"
-                    checked={formData.entertainmentActivities.includes('music')}
-                    onCheckChange={(chk) => {
+                    value={formData.entertainmentActivities.includes('music')}
+                    activeColor={UX4GColors.primary}
+                    onChanged={(chk) => {
                       const cur = formData.entertainmentActivities;
                       updateField(
                         'entertainmentActivities',
@@ -2170,8 +2241,9 @@ export default function App() {
                   />
                   <Ux4gCheckbox
                     label="Other"
-                    checked={formData.entertainmentActivities.includes('other')}
-                    onCheckChange={(chk) => {
+                    value={formData.entertainmentActivities.includes('other')}
+                    activeColor={UX4GColors.primary}
+                    onChanged={(chk) => {
                       const cur = formData.entertainmentActivities;
                       updateField(
                         'entertainmentActivities',
@@ -2531,28 +2603,36 @@ export default function App() {
                   </Text>
                   <View style={{ marginTop: 8, gap: 10 }}>
                     <Ux4gRadioButton
-                      checked={formData.gender === 'male'}
-                      onPress={() => updateField('gender', 'male')}
+                      value="male"
+                      groupValue={formData.gender}
+                      onChanged={(val) => updateField('gender', val)}
                       label="Male"
-                      activeColor={UX4GColors.primary}
+                      color={UX4GColors.primary}
+                      status={errors.gender ? 'error' : 'defaultStatus'}
                     />
                     <Ux4gRadioButton
-                      checked={formData.gender === 'female'}
-                      onPress={() => updateField('gender', 'female')}
+                      value="female"
+                      groupValue={formData.gender}
+                      onChanged={(val) => updateField('gender', val)}
                       label="Female"
-                      activeColor={UX4GColors.primary}
+                      color={UX4GColors.primary}
+                      status={errors.gender ? 'error' : 'defaultStatus'}
                     />
                     <Ux4gRadioButton
-                      checked={formData.gender === 'others'}
-                      onPress={() => updateField('gender', 'others')}
+                      value="others"
+                      groupValue={formData.gender}
+                      onChanged={(val) => updateField('gender', val)}
                       label="Others"
-                      activeColor={UX4GColors.primary}
+                      color={UX4GColors.primary}
+                      status={errors.gender ? 'error' : 'defaultStatus'}
                     />
                     <Ux4gRadioButton
-                      checked={formData.gender === 'prefer_not_to_say'}
-                      onPress={() => updateField('gender', 'prefer_not_to_say')}
+                      value="prefer_not_to_say"
+                      groupValue={formData.gender}
+                      onChanged={(val) => updateField('gender', val)}
                       label="Prefer not to say"
-                      activeColor={UX4GColors.primary}
+                      color={UX4GColors.primary}
+                      status={errors.gender ? 'error' : 'defaultStatus'}
                     />
                   </View>
                   {errors.gender && <Text style={styles.errorCaption}>{errors.gender}</Text>}
@@ -2814,23 +2894,33 @@ export default function App() {
 
                 <View style={{ marginBottom: 12 }}>
                   <Ux4gCheckbox
-                    checked={formData.sameAsPermanent}
-                    onPress={() => updateField('sameAsPermanent', !formData.sameAsPermanent)}
-                    label="Same as my permanent address *"
+                    value={formData.sameAsPermanent}
+                    onChanged={(val) => updateField('sameAsPermanent', !!val)}
+                    label="Same as my permanent address"
+                    isRequired={true}
+                    hasError={!!errors.sameAsPermanent}
                     activeColor={UX4GColors.primary}
                   />
+                  {errors.sameAsPermanent && (
+                    <Text style={styles.errorCaption}>{errors.sameAsPermanent}</Text>
+                  )}
                 </View>
 
                 <View style={{ marginBottom: 16 }}>
                   <Ux4gCheckbox
-                    checked={formData.addressOutsideState}
-                    onPress={() => updateField('addressOutsideState', !formData.addressOutsideState)}
-                    label="My current address is outside this State *"
+                    value={formData.addressOutsideState}
+                    onChanged={(val) => updateField('addressOutsideState', !!val)}
+                    label="My current address is outside this State"
+                    isRequired={true}
+                    hasError={!!errors.addressOutsideState}
                     activeColor={UX4GColors.primary}
                   />
                   <Text style={styles.checkboxSubHelperText}>
                     Opens a State field on the current-address block.
                   </Text>
+                  {errors.addressOutsideState && (
+                    <Text style={styles.errorCaption}>{errors.addressOutsideState}</Text>
+                  )}
                 </View>
 
                 {/* Capacity in which applying */}
@@ -2840,24 +2930,33 @@ export default function App() {
                   </Text>
                   <View style={{ marginTop: 8, gap: 10 }}>
                     <Ux4gRadioButton
-                      checked={formData.applyingCapacity === 'owner'}
-                      onPress={() => updateField('applyingCapacity', 'owner')}
+                      value="owner"
+                      groupValue={formData.applyingCapacity}
+                      onChanged={(val) => updateField('applyingCapacity', val)}
                       label="Owner of the property"
-                      activeColor={UX4GColors.primary}
+                      color={UX4GColors.primary}
+                      status={errors.applyingCapacity ? 'error' : 'defaultStatus'}
                     />
                     <Ux4gRadioButton
-                      checked={formData.applyingCapacity === 'family_member'}
-                      onPress={() => updateField('applyingCapacity', 'family_member')}
+                      value="family_member"
+                      groupValue={formData.applyingCapacity}
+                      onChanged={(val) => updateField('applyingCapacity', val)}
                       label="Family member managing the unit"
-                      activeColor={UX4GColors.primary}
+                      color={UX4GColors.primary}
+                      status={errors.applyingCapacity ? 'error' : 'defaultStatus'}
                     />
                     <Ux4gRadioButton
-                      checked={formData.applyingCapacity === 'authorised_rep'}
-                      onPress={() => updateField('applyingCapacity', 'authorised_rep')}
+                      value="authorised_rep"
+                      groupValue={formData.applyingCapacity}
+                      onChanged={(val) => updateField('applyingCapacity', val)}
                       label="Authorised representative of the owner"
-                      activeColor={UX4GColors.primary}
+                      color={UX4GColors.primary}
+                      status={errors.applyingCapacity ? 'error' : 'defaultStatus'}
                     />
                   </View>
+                  {errors.applyingCapacity && (
+                    <Text style={styles.errorCaption}>{errors.applyingCapacity}</Text>
+                  )}
                 </View>
 
                 {/* Bottom Action Buttons */}
@@ -2935,6 +3034,7 @@ export default function App() {
                           label="Self"
                           size="medium"
                           color={UX4GColors.primary}
+                          status={errors.managerRelationship ? 'error' : 'defaultStatus'}
                         />
                         <Ux4gRadioButton
                           value="family_member"
@@ -2943,6 +3043,7 @@ export default function App() {
                           label="Family member"
                           size="medium"
                           color={UX4GColors.primary}
+                          status={errors.managerRelationship ? 'error' : 'defaultStatus'}
                         />
                         <Ux4gRadioButton
                           value="employee"
@@ -2951,6 +3052,7 @@ export default function App() {
                           label="Employee"
                           size="medium"
                           color={UX4GColors.primary}
+                          status={errors.managerRelationship ? 'error' : 'defaultStatus'}
                         />
                         <Ux4gRadioButton
                           value="agent"
@@ -2959,6 +3061,7 @@ export default function App() {
                           label="Agent"
                           size="medium"
                           color={UX4GColors.primary}
+                          status={errors.managerRelationship ? 'error' : 'defaultStatus'}
                         />
                       </View>
                       {errors.managerRelationship && (
@@ -3266,6 +3369,7 @@ export default function App() {
                                     label={rt.label}
                                     size="small"
                                     color={UX4GColors.primary}
+                                    status={errors['room_' + roomIdx + '_type'] ? 'error' : 'defaultStatus'}
                                   />
                                 </View>
                               ))}

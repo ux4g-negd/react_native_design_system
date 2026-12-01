@@ -9,7 +9,7 @@ interface TourismProjectApprovalFlowDocProps {
 }
 
 // Official Snack ID for Tourism Project Approval Flow (Complete 5-Step Workflow with Ux4gDatePicker)
-const SNACK_ID = '9VOLqCATIVRtMQ0NnEimn';
+const SNACK_ID = 'RbxIxtV2_A_OAS11iR-_M';
 
 export const TourismProjectApprovalFlowDoc: React.FC<TourismProjectApprovalFlowDocProps> = ({ isDark }) => {
   const [isDownloadingZip, setIsDownloadingZip] = useState<boolean>(false);
@@ -452,8 +452,10 @@ export default function App() {
                   <View key={opt.id} style={styles.radioItem}>
                     <Ux4gRadioButton
                       label={opt.label}
-                      checked={formData.projectNature === opt.id}
-                      onChange={() => setFormData((prev) => ({ ...prev, projectNature: opt.id }))}
+                      value={opt.id}
+                      groupValue={formData.projectNature}
+                      onChanged={(val) => setFormData((prev) => ({ ...prev, projectNature: val }))}
+                      color={UX4GColors.primary}
                     />
                   </View>
                 ))}
@@ -484,8 +486,10 @@ export default function App() {
                   <View key={opt.id} style={styles.radioItem}>
                     <Ux4gRadioButton
                       label={opt.label}
-                      checked={formData.sanctionRevised === opt.id}
-                      onChange={() => setFormData((prev) => ({ ...prev, sanctionRevised: opt.id }))}
+                      value={opt.id}
+                      groupValue={formData.sanctionRevised}
+                      onChanged={(val) => setFormData((prev) => ({ ...prev, sanctionRevised: val }))}
+                      color={UX4GColors.primary}
                     />
                   </View>
                 ))}
@@ -569,8 +573,10 @@ export default function App() {
                   <View key={opt.id} style={styles.radioItem}>
                     <Ux4gRadioButton
                       label={opt.label}
-                      checked={formData.hasBorrowed === opt.id}
-                      onChange={() => setFormData((prev) => ({ ...prev, hasBorrowed: opt.id }))}
+                      value={opt.id}
+                      groupValue={formData.hasBorrowed}
+                      onChanged={(val) => setFormData((prev) => ({ ...prev, hasBorrowed: val }))}
+                      color={UX4GColors.primary}
                     />
                   </View>
                 ))}
@@ -746,8 +752,10 @@ export default function App() {
                   <View key={opt.id} style={styles.radioItem}>
                     <Ux4gRadioButton
                       label={opt.label}
-                      checked={formData.hasProjectCompleted === opt.id}
-                      onChange={() => setFormData((prev) => ({ ...prev, hasProjectCompleted: opt.id }))}
+                      value={opt.id}
+                      groupValue={formData.hasProjectCompleted}
+                      onChanged={(val) => setFormData((prev) => ({ ...prev, hasProjectCompleted: val }))}
+                      color={UX4GColors.primary}
                     />
                   </View>
                 ))}
@@ -964,7 +972,9 @@ export default function App() {
 
                     {formData.expandedCategory === 'clearance' && (
                       <View style={styles.accordionContent}>
-                        <Text style={styles.fieldLabel}>Fire safety clearance / NOC*</Text>
+                        <Text style={styles.fieldLabel}>
+                          Fire safety clearance / NOC<Text style={styles.asterisk}>*</Text>
+                        </Text>
                         <Text style={styles.fieldSubCaption}>PDF · 1 file</Text>
                         <Ux4gFileUpload
                           maxFiles={1}
@@ -981,7 +991,7 @@ export default function App() {
                         />
 
                         <Text style={[styles.fieldLabel, { marginTop: 20 }]}>
-                          State Pollution Control Board CTE / CTO*
+                          State Pollution Control Board CTE / CTO<Text style={styles.asterisk}>*</Text>
                         </Text>
                         <Text style={styles.fieldSubCaption}>PDF · 1 file</Text>
                         <Ux4gFileUpload
@@ -1017,7 +1027,7 @@ export default function App() {
                         />
 
                         <Text style={[styles.fieldLabel, { marginTop: 20 }]}>
-                          Approved Building Layout Plan & Map*
+                          Approved Building Layout Plan & Map<Text style={styles.asterisk}>*</Text>
                         </Text>
                         <Text style={styles.fieldSubCaption}>PDF, DWG · 1 file</Text>
                         <Ux4gFileUpload
@@ -1089,7 +1099,7 @@ export default function App() {
                     {formData.expandedCategory === 'photos' && (
                       <View style={styles.accordionContent}>
                         <Text style={styles.fieldLabel}>
-                          Geo-tagged photographs of completed project & facilities*
+                          Geo-tagged photographs of completed project & facilities<Text style={styles.asterisk}>*</Text>
                         </Text>
                         <Text style={styles.fieldSubCaption}>JPG, PNG · 1 file · geo-tagged</Text>
                         <Ux4gFileUpload
