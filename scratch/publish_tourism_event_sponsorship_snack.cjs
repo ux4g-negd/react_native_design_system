@@ -31,7 +31,7 @@ nationalEmblemJs = nationalEmblemJs
 
 const payload = JSON.stringify({
   manifest: {
-    sdkVersion: '51.0.0',
+    sdkVersion: '58.0.0',
     name: 'UX4G Tourism Event Sponsorship Flow',
     description: '5-Step Government Service Tourism Event Sponsorship Flow built with UX4G components',
   },

@@ -9,7 +9,7 @@ interface HotelRegistrationFlowDocProps {
 }
 
 // Official Snack ID for Hotel Registration Flow (Complete 9-Step Workflow)
-const SNACK_ID = 'qPU1ZndR_csK7cia-XpSq';
+const SNACK_ID = 't_koNGB9HoJYkzHgfFOTs';
 
 export const HotelRegistrationFlowDoc: React.FC<HotelRegistrationFlowDocProps> = ({ isDark }) => {
   const [isDownloadingZip, setIsDownloadingZip] = useState<boolean>(false);

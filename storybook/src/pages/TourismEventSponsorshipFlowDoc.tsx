@@ -9,7 +9,7 @@ interface TourismEventSponsorshipFlowDocProps {
 }
 
 // Official Snack ID for Tourism Event Sponsorship Flow (Complete 5-Step Connected Flow)
-const SNACK_ID = '5p8oelQbXtspRvU6H4tQs';
+const SNACK_ID = 'xboClRwqL0oGe7UnBW3HK';
 
 export const TourismEventSponsorshipFlowDoc: React.FC<TourismEventSponsorshipFlowDocProps> = ({ isDark }) => {
   const [isDownloadingZip, setIsDownloadingZip] = useState<boolean>(false);

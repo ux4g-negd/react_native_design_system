@@ -9,7 +9,7 @@ interface TouristGuideRegistrationFlowDocProps {
 }
 
 // Official Snack ID for Tourist guide Registration Flow (6-Step Workflow, All 6 Steps Active)
-const SNACK_ID = '3iLvmsg34oQ-EmZuhuAnF';
+const SNACK_ID = 'j980-xnYrLmao7yTTmiqv';
 
 export const TouristGuideRegistrationFlowDoc: React.FC<TouristGuideRegistrationFlowDocProps> = ({ isDark }) => {
   const [isDownloadingZip, setIsDownloadingZip] = useState<boolean>(false);

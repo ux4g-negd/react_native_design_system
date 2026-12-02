@@ -31,7 +31,7 @@ nationalEmblemJs = nationalEmblemJs
 
 const payload = JSON.stringify({
   manifest: {
-    sdkVersion: '51.0.0',
+    sdkVersion: '58.0.0',
     name: 'UX4G Entry and Area Permit Flow',
     description: '9-Step Government Service Entry and Area Permit Flow built with UX4G components',
   },

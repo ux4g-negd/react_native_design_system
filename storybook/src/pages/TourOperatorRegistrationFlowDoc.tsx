@@ -9,7 +9,7 @@ interface TourOperatorRegistrationFlowDocProps {
 }
 
 // Official Snack ID for Tour operator and Travel Agency Registration Flow (7-Step Workflow, All 7 Steps Active)
-const SNACK_ID = 'tg_PAlDmZ4xlyD2trZn2v';
+const SNACK_ID = 'BE8C2MWRoD81QAzslf9k4';
 
 export const TourOperatorRegistrationFlowDoc: React.FC<TourOperatorRegistrationFlowDocProps> = ({ isDark }) => {
   const [isDownloadingZip, setIsDownloadingZip] = useState<boolean>(false);

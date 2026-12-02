@@ -30,7 +30,7 @@ nationalEmblemJs = nationalEmblemJs
 
 const payload = JSON.stringify({
   manifest: {
-    sdkVersion: '51.0.0',
+    sdkVersion: '58.0.0',
     name: 'UX4G Homestay Registration Flow',
     description: '10-Step Homestay Registration Service Flow built with UX4G components',
   },
