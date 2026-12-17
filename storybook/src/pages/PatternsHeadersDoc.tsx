@@ -305,7 +305,7 @@ const styles = StyleSheet.create({
           </button>
         </div>
 
-        <iframe
+        <iframe sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerPolicy="strict-origin-when-cross-origin"
           src={snackUrl}
           style={{ width: '100%', height: '560px', border: 'none', borderRadius: '8px' }}
           title="Expo Snack Header Pattern Preview"

@@ -9,7 +9,7 @@ interface TourOperatorRegistrationFlowDocProps {
 }
 
 // Official Snack ID for Tour operator and Travel Agency Registration Flow (7-Step Workflow, All 7 Steps Active)
-const SNACK_ID = 'BE8C2MWRoD81QAzslf9k4';
+const SNACK_ID = 'aJjazGNNkX81l6lbsMCZU';
 
 export const TourOperatorRegistrationFlowDoc: React.FC<TourOperatorRegistrationFlowDocProps> = ({ isDark }) => {
   const [isDownloadingZip, setIsDownloadingZip] = useState<boolean>(false);
@@ -34,6 +34,7 @@ import {
   SafeAreaView,
   StatusBar,
   Platform,
+  useColorScheme,
 } from 'react-native';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
 import {
@@ -51,9 +52,132 @@ import {
   Ux4gSpinner,
   Ux4gButton,
   Ux4gThemeProvider,
-  UX4GColors,
+  UX4GColors as UX4GBaseColors,
 } from 'ux4g-react-native-components';
 import NationalEmblem from './NationalEmblem';
+
+// ── Dark mode support ──────────────────────────────────────────────────────
+// The device colour scheme (useColorScheme) drives the whole flow. In dark
+// mode the UX4G palette is swapped for a lightness-inverted copy (same hues),
+// the StyleSheet is rebuilt from it, and Ux4gThemeProvider receives isDark so
+// the UX4G components switch to their own dark tokens.
+const UX4GColors = { ...UX4GBaseColors };
+let isDarkPaletteActive = false;
+let styles = null;
+
+const parseColorValue = (value) => {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  const hexMatch = /^#([0-9a-fA-F]{3,8})$/.exec(v);
+  if (hexMatch) {
+    let h = hexMatch[1];
+    if (h.length === 3 || h.length === 4) {
+      h = h.split('').map((ch) => ch + ch).join('');
+    }
+    if (h.length !== 6 && h.length !== 8) return null;
+    return {
+      r: parseInt(h.slice(0, 2), 16),
+      g: parseInt(h.slice(2, 4), 16),
+      b: parseInt(h.slice(4, 6), 16),
+      a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1,
+      hexAlpha: h.length === 8 ? h.slice(6, 8) : '',
+      format: 'hex',
+    };
+  }
+  const rgbMatch = /^rgba?[(]([^)]*)[)]$/i.exec(v);
+  if (rgbMatch) {
+    const parts = rgbMatch[1].split(',').map((p) => parseFloat(p));
+    if (parts.length < 3 || parts.some((p) => isNaN(p))) return null;
+    return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1, format: 'rgb' };
+  }
+  return null;
+};
+
+const invertLightness = (r, g, b) => {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  let h = 0;
+  let s = 0;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+    else if (max === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    h /= 6;
+  }
+  // White maps to a near-black surface, black maps to an off-white text tone.
+  const nl = 0.08 + (1 - l) * 0.86;
+  if (s === 0) {
+    const grey = Math.round(nl * 255);
+    return [grey, grey, grey];
+  }
+  const hue2rgb = (p, q, t) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  const q = nl < 0.5 ? nl * (1 + s) : nl + s - nl * s;
+  const p = 2 * nl - q;
+  return [hue2rgb(p, q, h + 1 / 3), hue2rgb(p, q, h), hue2rgb(p, q, h - 1 / 3)].map((x) =>
+    Math.round(x * 255)
+  );
+};
+
+const toHexByte = (n) => (n < 16 ? '0' : '') + n.toString(16);
+
+const toDarkColor = (value) => {
+  const c = parseColorValue(value);
+  if (!c || c.a === 0) return value;
+  // Keep translucent dark scrims (modal backdrops, shadows) dark.
+  if (c.a < 1 && (c.r + c.g + c.b) / 3 < 60) return value;
+  const rgb = invertLightness(c.r, c.g, c.b);
+  if (c.format === 'hex') return '#' + rgb.map(toHexByte).join('') + c.hexAlpha;
+  return 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + c.a + ')';
+};
+
+const DARK_UX4G_COLORS = Object.keys(UX4GBaseColors).reduce((acc, key) => {
+  acc[key] = toDarkColor(UX4GBaseColors[key]);
+  return acc;
+}, {});
+
+const toDarkStyles = (node) => {
+  if (Array.isArray(node)) return node.map(toDarkStyles);
+  if (!node || typeof node !== 'object') return node;
+  const out = {};
+  Object.keys(node).forEach((key) => {
+    const val = node[key];
+    if (typeof val === 'string' && /color$/i.test(key) && key !== 'shadowColor') {
+      out[key] = toDarkColor(val);
+    } else if (val && typeof val === 'object') {
+      out[key] = toDarkStyles(val);
+    } else {
+      out[key] = val;
+    }
+  });
+  return out;
+};
+
+// Use for literal colours in JSX so they follow the active colour scheme.
+const themeColor = (color) => (isDarkPaletteActive ? toDarkColor(color) : color);
+
+const applyUx4gColorScheme = (isDark) => {
+  if (styles && isDarkPaletteActive === isDark) return;
+  isDarkPaletteActive = false;
+  Object.assign(UX4GColors, UX4GBaseColors);
+  const lightStyles = createLightStyles();
+  styles = StyleSheet.create(isDark ? toDarkStyles(lightStyles) : lightStyles);
+  if (isDark) Object.assign(UX4GColors, DARK_UX4G_COLORS);
+  isDarkPaletteActive = isDark;
+};
 
 // Union.svg UX4G Logo
 const UnionLogo = () => (
@@ -464,6 +588,9 @@ const parseDateString = (str) => {
 };
 
 export default function App() {
+  const colorScheme = useColorScheme();
+  const isDarkMode = colorScheme === 'dark';
+  applyUx4gColorScheme(isDarkMode);
   const [step, setStep] = useState(1);
   const [savedTime, setSavedTime] = useState('3:14 PM');
   const [isPaymentModeView, setIsPaymentModeView] = useState(false);
@@ -1001,9 +1128,9 @@ export default function App() {
     'Renewal of an existing registration';
 
   return (
-    <Ux4gThemeProvider>
+    <Ux4gThemeProvider isDark={isDarkMode}>
       <SafeAreaView style={styles.safeArea}>
-        <StatusBar barStyle="dark-content" backgroundColor={UX4GColors.white} />
+        <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} backgroundColor={UX4GColors.white} />
 
         {/* Government App Header */}
         <View style={styles.headerBar}>
@@ -2828,7 +2955,7 @@ export default function App() {
 const STATUSBAR_HEIGHT =
   Platform.OS === 'android' ? (StatusBar.currentHeight ? StatusBar.currentHeight + 6 : 40) : 0;
 
-const styles = StyleSheet.create({
+const createLightStyles = () => ({
   safeArea: {
     flex: 1,
     backgroundColor: UX4GColors.neutral50,
@@ -3281,6 +3408,8 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
   },
 });
+
+applyUx4gColorScheme(false);
 `;
   }, []);
 
@@ -3443,7 +3572,7 @@ const styles = StyleSheet.create({
             border: `1px solid ${isDark ? '#334155' : '#E2E8F0'}`,
           }}
         >
-          <iframe
+          <iframe sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerPolicy="strict-origin-when-cross-origin"
             src={snackUrl}
             style={{
               width: '100%',

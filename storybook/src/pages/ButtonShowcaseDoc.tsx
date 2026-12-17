@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
 
           <div className="wb-content">
             {activeMainTab === 'preview' ? (
-              <iframe src={snackUrl} style={{ width: '100%', height: '600px', border: 'none', borderRadius: '8px' }} title="Expo Snack Preview" />
+              <iframe sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerPolicy="strict-origin-when-cross-origin" src={snackUrl} style={{ width: '100%', height: '600px', border: 'none', borderRadius: '8px' }} title="Expo Snack Preview" />
             ) : (
               <pre style={{ padding: 16, backgroundColor: isDark ? '#1e1e1e' : '#f5f5f5', borderRadius: 8, overflow: 'auto' }}>
                 <code>{snackCodeString}</code>

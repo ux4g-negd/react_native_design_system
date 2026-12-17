@@ -20,6 +20,11 @@ function publishSnack(name, description, appJs, includeEmblem) {
     if (includeEmblem) {
       code['NationalEmblem.js'] = { type: 'CODE', contents: nationalEmblemJs };
     }
+    // Let useColorScheme() follow the device so the flows can render in dark mode.
+    code['app.json'] = {
+      type: 'CODE',
+      contents: JSON.stringify({ expo: { name, userInterfaceStyle: 'automatic' } }, null, 2),
+    };
     const payload = JSON.stringify({
       manifest: {
         sdkVersion: '51.0.0',
@@ -29,6 +34,8 @@ function publishSnack(name, description, appJs, includeEmblem) {
       code,
       dependencies: {
         'react-native-svg': { version: '*' },
+        'expo-document-picker': { version: '*' },
+        'expo-image-picker': { version: '*' },
         'ux4g-react-native-components': { version: 'latest' },
       },
     });

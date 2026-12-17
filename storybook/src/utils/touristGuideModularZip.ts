@@ -72,6 +72,8 @@ export interface TouristGuideFormData {
   // Step 1: About you
   photoCaptured: boolean;
   photoSource: string;
+  photoUri?: string;
+  photoFileName?: string;
   fullName: string;
   fathersName: string;
   dateOfBirth: string;
@@ -291,7 +293,11 @@ function buildCommonStylesFile(appCode: string): string {
     .slice(stylesStart)
     .trim()
     .replace('const STATUSBAR_HEIGHT =', 'export const STATUSBAR_HEIGHT =')
-    .replace('const styles = StyleSheet.create(', 'export const styles = StyleSheet.create(');
+    .replace('const styles = StyleSheet.create(', 'export const styles = StyleSheet.create(')
+    // The page code wraps its styles in a light/dark factory; the modular project keeps
+    // the plain light StyleSheet, so turn the factory back into an exported StyleSheet.
+    .replace('const createLightStyles = () => ({', 'export const styles = StyleSheet.create({')
+    .replace(/\n\s*applyUx4gColorScheme\(false\);[^\n]*/, '');
 
   return `import { StyleSheet, Platform, StatusBar } from 'react-native';
 import { UX4GColors } from 'ux4g-react-native-components';
@@ -602,7 +608,7 @@ function buildStep1ScreenFile(appCode: string): string {
   jsx = jsx.replace('onDateSelected={(d) =>', 'onDateSelected={(d: Date) =>');
 
   return `import React from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, Image } from 'react-native';
 import {
   Ux4gRadioButton,
   Ux4gInputField,
@@ -631,7 +637,7 @@ export interface Step1AboutYouScreenProps {
     key: K,
     value: TouristGuideFormData[K]
   ) => void;
-  handlePhotoAction: (source: 'camera' | 'upload') => void;
+  handlePhotoAction: (source: 'camera' | 'upload') => void | Promise<void>;
 }
 
 export const Step1AboutYouScreen: React.FC<Step1AboutYouScreenProps> = ({
@@ -916,6 +922,7 @@ import {
   UX4GColors,
   UploadedFile,
 } from 'ux4g-react-native-components';
+import * as ImagePicker from 'expo-image-picker';
 import NationalEmblem from './src/assets/NationalEmblem';
 import UnionLogo from './src/assets/UnionLogo';
 import { LANGUAGE_OPTIONS, STEP_METADATA } from './src/constants/formOptions';
@@ -1000,9 +1007,40 @@ export default function App() {
     }
   };
 
-  const handlePhotoAction = (source: 'camera' | 'upload') => {
-    updateField('photoCaptured', true);
-    updateField('photoSource', source);
+  // Opens the camera or the photo library (expo-image-picker) and keeps the chosen photo.
+  const handlePhotoAction = async (source: 'camera' | 'upload') => {
+    const isCamera = source === 'camera';
+    try {
+      const permission = isCamera
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (permission && permission.granted === false) {
+        alert(
+          isCamera
+            ? 'Camera permission is required to take your photograph.'
+            : 'Photo library permission is required to upload your photograph.'
+        );
+        return;
+      }
+      const options: ImagePicker.ImagePickerOptions = {
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [3, 4],
+        quality: 0.8,
+      };
+      const result = isCamera
+        ? await ImagePicker.launchCameraAsync(options)
+        : await ImagePicker.launchImageLibraryAsync(options);
+      if (!result || result.canceled) return;
+      const asset = result.assets && result.assets.length ? result.assets[0] : null;
+      if (!asset || !asset.uri) return;
+      updateField('photoUri', asset.uri);
+      updateField('photoFileName', asset.fileName || (isCamera ? 'camera_photo.jpg' : 'uploaded_photo.jpg'));
+      updateField('photoSource', source);
+      updateField('photoCaptured', true);
+    } catch (e) {
+      alert('Could not open the ' + (isCamera ? 'camera' : 'photo library') + '. Please try again.');
+    }
   };
 
   const handleContinueStep1 = () => {
@@ -1463,6 +1501,8 @@ export function buildTouristGuideModularProject(fullAppCodeString: string): Reco
           react: '18.2.0',
           'react-native': '0.74.5',
           'react-native-svg': '15.2.0',
+          'expo-document-picker': '~12.0.2',
+          'expo-image-picker': '~15.0.7',
           'ux4g-react-native-components': '^1.2.2',
         },
         devDependencies: {
@@ -1481,7 +1521,7 @@ export function buildTouristGuideModularProject(fullAppCodeString: string): Reco
           slug: 'ux4g-tourist-guide-registration-flow',
           version: '1.0.0',
           orientation: 'portrait',
-          userInterfaceStyle: 'light',
+          userInterfaceStyle: 'automatic',
           splash: {
             resizeMode: 'contain',
             backgroundColor: '#ffffff',

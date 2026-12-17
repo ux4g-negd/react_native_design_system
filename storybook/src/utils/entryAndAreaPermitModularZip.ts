@@ -26,6 +26,8 @@ export async function generateEntryAndAreaPermitZip(options: EntryAndAreaPermitZ
           react: '18.2.0',
           'react-native': '0.74.5',
           'react-native-svg': '15.2.0',
+          'expo-document-picker': '~12.0.2',
+          'expo-image-picker': '~15.0.7',
           'ux4g-react-native-components': 'latest',
         },
         devDependencies: {
@@ -47,7 +49,7 @@ export async function generateEntryAndAreaPermitZip(options: EntryAndAreaPermitZ
           slug: 'ux4g-entry-and-area-permit-flow',
           version: '1.0.0',
           orientation: 'portrait',
-          userInterfaceStyle: 'light',
+          userInterfaceStyle: 'automatic',
           splash: {
             resizeMode: 'contain',
             backgroundColor: '#4F46E5',

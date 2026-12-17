@@ -584,7 +584,11 @@ function buildCommonStylesFile(appCode: string): string {
   let stylesSlice = appCode.slice(stylesStart).trim();
   stylesSlice = stylesSlice
     .replace('const STATUSBAR_HEIGHT =', 'export const STATUSBAR_HEIGHT =')
-    .replace('const styles = StyleSheet.create(', 'export const styles = StyleSheet.create(');
+    .replace('const styles = StyleSheet.create(', 'export const styles = StyleSheet.create(')
+    // The page code wraps its styles in a light/dark factory; the modular project keeps
+    // the plain light StyleSheet, so turn the factory back into an exported StyleSheet.
+    .replace('const createLightStyles = () => ({', 'export const styles = StyleSheet.create({')
+    .replace(/\n\s*applyUx4gColorScheme\(false\);[^\n]*/, '');
 
   return `import { StyleSheet, Platform, StatusBar } from 'react-native';
 import { UX4GColors } from 'ux4g-react-native-components';
@@ -649,13 +653,25 @@ export function calculatePayableFee(autoCategory: HomestayCategoryInfo): {
   };
 }
 
-export function getMissingDocsText(df: Partial<Record<DocSlotKey, UploadedDocFile[]>> = {}): string {
+export function getMissingDocsText(
+  df: Partial<Record<DocSlotKey, UploadedDocFile[]>> = {},
+  byeLawsNotApplicable = false
+): string {
   const missing: string[] = [];
   if (!df.ownership_proof || df.ownership_proof.length === 0) missing.push('Proof of ownership or lease');
+  if (byeLawsNotApplicable) {
+    if (!df.bye_laws_affidavit || df.bye_laws_affidavit.length === 0) {
+      missing.push('Affidavit of no building bye-laws');
+    }
+  } else if (!df.building_map || df.building_map.length === 0) {
+    missing.push('Approved building map');
+  }
   if (!df.solvency_affidavit || df.solvency_affidavit.length === 0) missing.push('Affidavit of solvency');
   if (!df.undertaking || df.undertaking.length === 0) missing.push('Undertaking');
   if (!df.pledge || df.pledge.length === 0) missing.push('Pledge');
   if (!df.identity_proof || df.identity_proof.length === 0) missing.push('Identity proof');
+  if (!df.exterior_photo || df.exterior_photo.length === 0) missing.push('Exterior front view');
+  if (!df.room1_photo || df.room1_photo.length === 0) missing.push('Room 1 photographs');
   const r2Count = (df.room2_photo || []).length;
   if (r2Count < 2) missing.push('Room 2 photographs (' + r2Count + ' of 2)');
   return missing.join('  •  ');
@@ -671,8 +687,19 @@ export function validateStep1(formData: HomestayFormData): FormErrors {
   if (!formData.unitName.trim()) errs.unitName = 'Name of the unit is required';
   if (!formData.legalEntityName.trim()) errs.legalEntityName = 'Legal entity name is required';
   if (!formData.promoterName.trim()) errs.promoterName = 'Promoter name is required';
+  if (!formData.orgType.length) errs.orgType = 'Organisation type is required';
+  if (!formData.dateOfCommencement) errs.dateOfCommencement = 'Date of commencement is required';
+  if (!formData.unitOfMeasurement.length) errs.unitOfMeasurement = 'Unit of measurement is required';
+  const landArea = parseFloat(String(formData.totalLandArea || '').trim());
+  if (isNaN(landArea) || landArea <= 0) errs.totalLandArea = 'Enter the total land area';
+  const hasIncompleteLandmark = (formData.landmarks || []).some(
+    (lm) => !lm.place.length || !String(lm.distance || '').trim()
+  );
+  if (hasIncompleteLandmark) errs.landmarks = 'Enter the place and distance for every landmark';
   const roomCnt = parseInt(formData.totalLettableRooms, 10);
-  if (formData.totalLettableRooms.trim() && (isNaN(roomCnt) || roomCnt < 1 || roomCnt > 20)) {
+  if (!formData.totalLettableRooms.trim()) {
+    errs.totalLettableRooms = 'Total number of lettable rooms is required';
+  } else if (isNaN(roomCnt) || roomCnt < 1 || roomCnt > 20) {
     errs.totalLettableRooms = 'Enter a valid room count between 1 and 20';
   }
   return errs;
@@ -695,6 +722,7 @@ export function validateStep3(formData: HomestayFormData): FormErrors {
   if (!formData.firstName.trim()) errs.firstName = 'First name is required';
   if (!formData.lastName.trim()) errs.lastName = 'Last name is required';
   if (!formData.gender) errs.gender = 'Gender is required';
+  if (!formData.dateOfBirth) errs.dateOfBirth = 'Date of birth is required';
   if (!formData.relationship.length) errs.relationship = 'Relationship is required';
   if (!formData.relationshipFullName.trim()) errs.relationshipFullName = 'Their full name is required';
   if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/i.test(formData.panNumber.trim())) {
@@ -761,6 +789,18 @@ export function validateStep5(formData: HomestayFormData): {
     }
     if (!room.roomArea || parseInt(room.roomArea, 10) <= 0) {
       errs['room_' + idx + '_area'] = 'Enter valid room area';
+      if (firstInvalidRoomIdx === -1) firstInvalidRoomIdx = idx;
+    }
+    if (!room.beds || room.beds.length === 0) {
+      errs['room_' + idx + '_beds'] = 'Select the number of beds';
+      if (firstInvalidRoomIdx === -1) firstInvalidRoomIdx = idx;
+    }
+    if (!room.bathrooms || room.bathrooms.length === 0) {
+      errs['room_' + idx + '_bathrooms'] = 'Select the number of bathrooms';
+      if (firstInvalidRoomIdx === -1) firstInvalidRoomIdx = idx;
+    }
+    if (!room.toilets || room.toilets.length === 0) {
+      errs['room_' + idx + '_toilets'] = 'Select the number of toilets';
       if (firstInvalidRoomIdx === -1) firstInvalidRoomIdx = idx;
     }
   });
@@ -1771,7 +1811,14 @@ export default function App() {
     setStep(8);
   };
 
-  const handleContinueStep8 = () => setStep(9);
+  const handleContinueStep8 = () => {
+    const missingText = getMissingDocsText(formData.docFiles, formData.byeLawsNotApplicable);
+    if (missingText) {
+      alert('Please upload all required (*) documents before continuing: ' + missingText);
+      return;
+    }
+    setStep(9);
+  };
 
   const handleContinueStep9 = () => {
     const errs = validateStep9(formData);
@@ -1982,7 +2029,7 @@ export default function App() {
                 toggleDocSection={toggleDocSection}
                 setDocSlotFiles={setDocSlotFiles}
                 updateField={updateField}
-                getMissingDocsText={() => getMissingDocsText(formData.docFiles)}
+                getMissingDocsText={() => getMissingDocsText(formData.docFiles, formData.byeLawsNotApplicable)}
                 handleContinueStep8={handleContinueStep8}
                 handleSaveDraft={handleSaveDraft}
               />
@@ -2133,6 +2180,8 @@ export function buildHomestayModularProject(fullAppCodeString: string): Record<s
           react: '18.2.0',
           'react-native': '0.74.5',
           'react-native-svg': '15.2.0',
+          'expo-document-picker': '~12.0.2',
+          'expo-image-picker': '~15.0.7',
           'ux4g-react-native-components': '^1.2.2',
         },
         devDependencies: {
@@ -2151,7 +2200,7 @@ export function buildHomestayModularProject(fullAppCodeString: string): Record<s
           slug: 'ux4g-homestay-registration-flow',
           version: '1.0.0',
           orientation: 'portrait',
-          userInterfaceStyle: 'light',
+          userInterfaceStyle: 'automatic',
           splash: {
             resizeMode: 'contain',
             backgroundColor: '#ffffff',

@@ -258,6 +258,8 @@ export function buildTourismEventSponsorshipModularProject(fullAppCode: string):
         react: '18.2.0',
         'react-native': '0.74.5',
         'react-native-svg': '15.2.0',
+        'expo-document-picker': '~12.0.2',
+        'expo-image-picker': '~15.0.7',
         'ux4g-react-native-components': 'latest',
       },
       devDependencies: {
@@ -277,7 +279,7 @@ export function buildTourismEventSponsorshipModularProject(fullAppCode: string):
         slug: 'tourism-event-sponsorship-flow',
         version: '1.0.0',
         orientation: 'portrait',
-        userInterfaceStyle: 'light',
+        userInterfaceStyle: 'automatic',
         newArchEnabled: true,
       },
     },

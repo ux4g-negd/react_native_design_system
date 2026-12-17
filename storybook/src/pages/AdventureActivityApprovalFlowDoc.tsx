@@ -7,7 +7,7 @@ interface AdventureActivityApprovalFlowDocProps {
 }
 
 // Official Snack ID for Adventure Activity Approval Flow (Complete 9-Step Flow)
-const SNACK_ID = 'ZmocnKi99Ko9cfYcHo8iL';
+const SNACK_ID = 'os3dFzmU4_qE6zNktmCkY';
 
 export const AdventureActivityApprovalFlowDoc: React.FC<AdventureActivityApprovalFlowDocProps> = ({ isDark }) => {
   const [isDownloadingZip, setIsDownloadingZip] = useState<boolean>(false);
@@ -29,11 +29,12 @@ import {
   Easing,
   Platform,
   Alert,
+  useColorScheme,
 } from 'react-native';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
 import {
   Ux4gThemeProvider,
-  UX4GColors,
+  UX4GColors as UX4GBaseColors,
   Ux4gInputField,
   Ux4gTextArea,
   Ux4gDatePicker,
@@ -48,6 +49,129 @@ import {
   Ux4gSpinner,
   Ux4gModal,
 } from 'ux4g-react-native-components';
+
+// ── Dark mode support ──────────────────────────────────────────────────────
+// The device colour scheme (useColorScheme) drives the whole flow. In dark
+// mode the UX4G palette is swapped for a lightness-inverted copy (same hues),
+// the StyleSheet is rebuilt from it, and Ux4gThemeProvider receives isDark so
+// the UX4G components switch to their own dark tokens.
+const UX4GColors = { ...UX4GBaseColors };
+let isDarkPaletteActive = false;
+let styles = null;
+
+const parseColorValue = (value) => {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  const hexMatch = /^#([0-9a-fA-F]{3,8})$/.exec(v);
+  if (hexMatch) {
+    let h = hexMatch[1];
+    if (h.length === 3 || h.length === 4) {
+      h = h.split('').map((ch) => ch + ch).join('');
+    }
+    if (h.length !== 6 && h.length !== 8) return null;
+    return {
+      r: parseInt(h.slice(0, 2), 16),
+      g: parseInt(h.slice(2, 4), 16),
+      b: parseInt(h.slice(4, 6), 16),
+      a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1,
+      hexAlpha: h.length === 8 ? h.slice(6, 8) : '',
+      format: 'hex',
+    };
+  }
+  const rgbMatch = /^rgba?[(]([^)]*)[)]$/i.exec(v);
+  if (rgbMatch) {
+    const parts = rgbMatch[1].split(',').map((p) => parseFloat(p));
+    if (parts.length < 3 || parts.some((p) => isNaN(p))) return null;
+    return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1, format: 'rgb' };
+  }
+  return null;
+};
+
+const invertLightness = (r, g, b) => {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  let h = 0;
+  let s = 0;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+    else if (max === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    h /= 6;
+  }
+  // White maps to a near-black surface, black maps to an off-white text tone.
+  const nl = 0.08 + (1 - l) * 0.86;
+  if (s === 0) {
+    const grey = Math.round(nl * 255);
+    return [grey, grey, grey];
+  }
+  const hue2rgb = (p, q, t) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  const q = nl < 0.5 ? nl * (1 + s) : nl + s - nl * s;
+  const p = 2 * nl - q;
+  return [hue2rgb(p, q, h + 1 / 3), hue2rgb(p, q, h), hue2rgb(p, q, h - 1 / 3)].map((x) =>
+    Math.round(x * 255)
+  );
+};
+
+const toHexByte = (n) => (n < 16 ? '0' : '') + n.toString(16);
+
+const toDarkColor = (value) => {
+  const c = parseColorValue(value);
+  if (!c || c.a === 0) return value;
+  // Keep translucent dark scrims (modal backdrops, shadows) dark.
+  if (c.a < 1 && (c.r + c.g + c.b) / 3 < 60) return value;
+  const rgb = invertLightness(c.r, c.g, c.b);
+  if (c.format === 'hex') return '#' + rgb.map(toHexByte).join('') + c.hexAlpha;
+  return 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + c.a + ')';
+};
+
+const DARK_UX4G_COLORS = Object.keys(UX4GBaseColors).reduce((acc, key) => {
+  acc[key] = toDarkColor(UX4GBaseColors[key]);
+  return acc;
+}, {});
+
+const toDarkStyles = (node) => {
+  if (Array.isArray(node)) return node.map(toDarkStyles);
+  if (!node || typeof node !== 'object') return node;
+  const out = {};
+  Object.keys(node).forEach((key) => {
+    const val = node[key];
+    if (typeof val === 'string' && /color$/i.test(key) && key !== 'shadowColor') {
+      out[key] = toDarkColor(val);
+    } else if (val && typeof val === 'object') {
+      out[key] = toDarkStyles(val);
+    } else {
+      out[key] = val;
+    }
+  });
+  return out;
+};
+
+// Use for literal colours in JSX so they follow the active colour scheme.
+const themeColor = (color) => (isDarkPaletteActive ? toDarkColor(color) : color);
+
+const applyUx4gColorScheme = (isDark) => {
+  if (styles && isDarkPaletteActive === isDark) return;
+  isDarkPaletteActive = false;
+  Object.assign(UX4GColors, UX4GBaseColors);
+  const lightStyles = createLightStyles();
+  styles = StyleSheet.create(isDark ? toDarkStyles(lightStyles) : lightStyles);
+  if (isDark) Object.assign(UX4GColors, DARK_UX4G_COLORS);
+  isDarkPaletteActive = isDark;
+};
 
 import NationalEmblem from './NationalEmblem';
 
@@ -295,6 +419,9 @@ const POPULAR_BANKS = [
 ];
 
 export default function App() {
+  const colorScheme = useColorScheme();
+  const isDarkMode = colorScheme === 'dark';
+  applyUx4gColorScheme(isDarkMode);
   const [step, setStep] = useState(1); // Connected complete end-to-end flow starting at Step 1
   const [lastSavedTime, setLastSavedTime] = useState('3:14 PM');
   const [isDraftSaved, setIsDraftSaved] = useState(true);
@@ -599,6 +726,21 @@ export default function App() {
       if (!formData.siteLayoutDoc) {
         errors.siteLayoutDoc = 'Please upload site layout plan';
       }
+      if (!formData.leaseDeedDoc) {
+        errors.leaseDeedDoc = 'Please upload lease deed or landowner consent';
+      }
+      if (!formData.sopManualDoc) {
+        errors.sopManualDoc = 'Please upload the SOP manual';
+      }
+      if (!formData.eapPlanDoc) {
+        errors.eapPlanDoc = 'Please upload the emergency action plan';
+      }
+      if (!formData.equipmentInspectionDoc) {
+        errors.equipmentInspectionDoc = 'Please upload the equipment inspection report';
+      }
+      if (!formData.leadCertificatesDoc) {
+        errors.leadCertificatesDoc = 'Please upload the activity lead certificates';
+      }
     } else if (step === 7) {
       if (!formData.declarationPlace.trim()) errors.declarationPlace = 'Please enter place where you are signing';
       if (!formData.declarationDate.trim()) errors.declarationDate = 'Please select date';
@@ -716,9 +858,9 @@ export default function App() {
   const activeMeta = STEP_METADATA[step] || STEP_METADATA[1];
 
   return (
-    <Ux4gThemeProvider>
+    <Ux4gThemeProvider isDark={isDarkMode}>
       <SafeAreaView style={styles.safeArea}>
-        <StatusBar barStyle="light-content" backgroundColor="#4A2BC2" />
+        <StatusBar barStyle="light-content" backgroundColor={themeColor('#4A2BC2')} />
 
         {/* ─── TOP GOI BAR ─── */}
         <View style={styles.goiTopBar}>
@@ -735,7 +877,7 @@ export default function App() {
             <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" style={{ marginLeft: 3 }}>
               <Path
                 d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"
-                stroke="#FFFFFF"
+                stroke={themeColor('#FFFFFF')}
                 strokeWidth={2}
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -745,10 +887,10 @@ export default function App() {
           <View style={styles.goiRight}>
             {/* Accessibility Icon */}
             <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-              <Circle cx={12} cy={4} r={2} fill="#FFFFFF" />
+              <Circle cx={12} cy={4} r={2} fill={themeColor('#FFFFFF')} />
               <Path
                 d="M4 8h16M12 8v13M8 21l4-7 4 7"
-                stroke="#FFFFFF"
+                stroke={themeColor('#FFFFFF')}
                 strokeWidth={2}
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -778,10 +920,10 @@ export default function App() {
           <View style={styles.savedBannerRow}>
             <View style={styles.savedPill}>
               <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" style={{ marginRight: 6 }}>
-                <Circle cx={12} cy={12} r={10} stroke="#16A34A" strokeWidth={2} />
+                <Circle cx={12} cy={12} r={10} stroke={themeColor('#16A34A')} strokeWidth={2} />
                 <Path
                   d="M8 12.5l2.5 2.5 5.5-5.5"
-                  stroke="#16A34A"
+                  stroke={themeColor('#16A34A')}
                   strokeWidth={2}
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -828,9 +970,9 @@ export default function App() {
                 <View style={styles.warningIconContainer}>
                   {/* Filled Amber Circle with white ! */}
                   <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-                    <Circle cx={12} cy={12} r={11} fill="#D97706" />
-                    <Path d="M12 7v6" stroke="#FFFFFF" strokeWidth={2.5} strokeLinecap="round" />
-                    <Circle cx={12} cy={16.5} r={1.25} fill="#FFFFFF" />
+                    <Circle cx={12} cy={12} r={11} fill={themeColor('#D97706')} />
+                    <Path d="M12 7v6" stroke={themeColor('#FFFFFF')} strokeWidth={2.5} strokeLinecap="round" />
+                    <Circle cx={12} cy={16.5} r={1.25} fill={themeColor('#FFFFFF')} />
                   </Svg>
                 </View>
                 <View style={styles.warningTextContainer}>
@@ -968,7 +1110,7 @@ export default function App() {
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isApplicantTypeDropdownOpen ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#4B5563"
+                      stroke={themeColor('#4B5563')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1007,8 +1149,8 @@ export default function App() {
 
                 <View style={styles.helperInfoRow}>
                   <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" style={styles.infoIcon}>
-                    <Circle cx={12} cy={12} r={10} stroke="#6B7280" strokeWidth={1.8} />
-                    <Path d="M12 16v-4M12 8h.01" stroke="#6B7280" strokeWidth={2} strokeLinecap="round" />
+                    <Circle cx={12} cy={12} r={10} stroke={themeColor('#6B7280')} strokeWidth={1.8} />
+                    <Path d="M12 16v-4M12 8h.01" stroke={themeColor('#6B7280')} strokeWidth={2} strokeLinecap="round" />
                   </Svg>
                   <Text style={styles.helperInfoText}>
                     If you operate on you own, choose Individual organiser - not other.
@@ -1032,7 +1174,7 @@ export default function App() {
                     updateField('enterpriseName', val);
                   }}
                   placeholder="As it appears on your registration certificate"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                 />
                 {formErrors.applicantOrOrgName && (
                   <Text style={styles.errorHelperText}>{formErrors.applicantOrOrgName}</Text>
@@ -1049,7 +1191,7 @@ export default function App() {
                   value={formData.ownerOrDirectorName}
                   onChangeText={(val) => updateField('ownerOrDirectorName', val)}
                   placeholder="Full name"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                 />
                 {formErrors.ownerOrDirectorName && (
                   <Text style={styles.errorHelperText}>{formErrors.ownerOrDirectorName}</Text>
@@ -1066,7 +1208,7 @@ export default function App() {
                   value={formData.designation}
                   onChangeText={(val) => updateField('designation', val)}
                   placeholder="Proprietor, Director, Managing Partner"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                 />
                 {formErrors.designation && (
                   <Text style={styles.errorHelperText}>{formErrors.designation}</Text>
@@ -1091,7 +1233,7 @@ export default function App() {
                       updateField('aadhaarNumber', chunks ? chunks.join(' ') : clean);
                     }}
                     placeholder="xxxx xxxx xxxx"
-                    placeholderTextColor="#9CA3AF"
+                    placeholderTextColor={themeColor('#9CA3AF')}
                     keyboardType="number-pad"
                     secureTextEntry={formData.isAadhaarMasked}
                     maxLength={14}
@@ -1105,7 +1247,7 @@ export default function App() {
                       <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                         <Path
                           d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24M1 1l22 22"
-                          stroke="#374151"
+                          stroke={themeColor('#374151')}
                           strokeWidth={1.75}
                           strokeLinecap="round"
                           strokeLinejoin="round"
@@ -1115,12 +1257,12 @@ export default function App() {
                       <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                         <Path
                           d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"
-                          stroke="#374151"
+                          stroke={themeColor('#374151')}
                           strokeWidth={1.75}
                           strokeLinecap="round"
                           strokeLinejoin="round"
                         />
-                        <Circle cx={12} cy={12} r={3} stroke="#374151" strokeWidth={1.75} />
+                        <Circle cx={12} cy={12} r={3} stroke={themeColor('#374151')} strokeWidth={1.75} />
                       </Svg>
                     )}
                   </TouchableOpacity>
@@ -1128,8 +1270,8 @@ export default function App() {
 
                 <View style={styles.helperInfoRow}>
                   <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" style={styles.infoIcon}>
-                    <Circle cx={12} cy={12} r={10} stroke="#6B7280" strokeWidth={1.8} />
-                    <Path d="M12 16v-4M12 8h.01" stroke="#6B7280" strokeWidth={2} strokeLinecap="round" />
+                    <Circle cx={12} cy={12} r={10} stroke={themeColor('#6B7280')} strokeWidth={1.8} />
+                    <Path d="M12 16v-4M12 8h.01" stroke={themeColor('#6B7280')} strokeWidth={2} strokeLinecap="round" />
                   </Svg>
                   <Text style={styles.helperInfoText}>
                     Masked as you type. Verified once against UIDAI and never shown again in full.
@@ -1151,7 +1293,7 @@ export default function App() {
                     updateField('panNumber', val.toUpperCase());
                   }}
                   placeholder="Ten characters, as printed on the card"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                   maxLength={10}
                   autoCapitalize="characters"
                 />
@@ -1175,7 +1317,7 @@ export default function App() {
                     value={formData.mobileNumber}
                     onChangeText={(val) => updateField('mobileNumber', val.replace(/[^0-9]/g, ''))}
                     placeholder="10 digits"
-                    placeholderTextColor="#9CA3AF"
+                    placeholderTextColor={themeColor('#9CA3AF')}
                     keyboardType="phone-pad"
                     maxLength={10}
                   />
@@ -1195,7 +1337,7 @@ export default function App() {
                   value={formData.emailAddress}
                   onChangeText={(val) => updateField('emailAddress', val)}
                   placeholder="name@example.com"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                   keyboardType="email-address"
                   autoCapitalize="none"
                 />
@@ -1225,7 +1367,7 @@ export default function App() {
                       }
                     }}
                     placeholder="Placeholder"
-                    placeholderTextColor="#9CA3AF"
+                    placeholderTextColor={themeColor('#9CA3AF')}
                     multiline={true}
                     maxLength={200}
                   />
@@ -1234,14 +1376,14 @@ export default function App() {
                       {formData.registeredAddress.length}/200
                     </Text>
                     <Svg width={10} height={10} viewBox="0 0 10 10" fill="none" style={{ marginLeft: 4 }}>
-                      <Path d="M9 1L1 9M9 5L5 9M9 9L9 9" stroke="#9CA3AF" strokeWidth={1.5} strokeLinecap="round" />
+                      <Path d="M9 1L1 9M9 5L5 9M9 9L9 9" stroke={themeColor('#9CA3AF')} strokeWidth={1.5} strokeLinecap="round" />
                     </Svg>
                   </View>
                 </View>
                 <View style={styles.helperInfoRow}>
                   <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" style={styles.infoIcon}>
-                    <Circle cx={12} cy={12} r={10} stroke="#6B7280" strokeWidth={1.8} />
-                    <Path d="M12 16v-4M12 8h.01" stroke="#6B7280" strokeWidth={2} strokeLinecap="round" />
+                    <Circle cx={12} cy={12} r={10} stroke={themeColor('#6B7280')} strokeWidth={1.8} />
+                    <Path d="M12 16v-4M12 8h.01" stroke={themeColor('#6B7280')} strokeWidth={2} strokeLinecap="round" />
                   </Svg>
                   <Text style={styles.helperInfoText}>Description</Text>
                 </View>
@@ -1279,7 +1421,7 @@ export default function App() {
                       }
                     }}
                     placeholder="Placeholder"
-                    placeholderTextColor="#9CA3AF"
+                    placeholderTextColor={themeColor('#9CA3AF')}
                     multiline={true}
                     maxLength={200}
                     editable={!formData.sameAsRegisteredAddress}
@@ -1289,14 +1431,14 @@ export default function App() {
                       {formData.correspondenceAddress.length}/200
                     </Text>
                     <Svg width={10} height={10} viewBox="0 0 10 10" fill="none" style={{ marginLeft: 4 }}>
-                      <Path d="M9 1L1 9M9 5L5 9M9 9L9 9" stroke="#9CA3AF" strokeWidth={1.5} strokeLinecap="round" />
+                      <Path d="M9 1L1 9M9 5L5 9M9 9L9 9" stroke={themeColor('#9CA3AF')} strokeWidth={1.5} strokeLinecap="round" />
                     </Svg>
                   </View>
                 </View>
                 <View style={styles.helperInfoRow}>
                   <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" style={styles.infoIcon}>
-                    <Circle cx={12} cy={12} r={10} stroke="#6B7280" strokeWidth={1.8} />
-                    <Path d="M12 16v-4M12 8h.01" stroke="#6B7280" strokeWidth={2} strokeLinecap="round" />
+                    <Circle cx={12} cy={12} r={10} stroke={themeColor('#6B7280')} strokeWidth={1.8} />
+                    <Path d="M12 16v-4M12 8h.01" stroke={themeColor('#6B7280')} strokeWidth={2} strokeLinecap="round" />
                   </Svg>
                   <Text style={styles.helperInfoText}>Description</Text>
                 </View>
@@ -1338,8 +1480,8 @@ export default function App() {
               <View style={styles.requirementCard}>
                 <View style={styles.requirementIconCol}>
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                    <Circle cx={12} cy={12} r={10} fill="#06B6D4" />
-                    <Path d="M12 16v-4M12 8h.01" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" />
+                    <Circle cx={12} cy={12} r={10} fill={themeColor('#06B6D4')} />
+                    <Path d="M12 16v-4M12 8h.01" stroke={themeColor('#FFFFFF')} strokeWidth={2.2} strokeLinecap="round" />
                   </Svg>
                 </View>
                 <Text style={styles.requirementCardText}>
@@ -1365,7 +1507,7 @@ export default function App() {
                   value={formData.sectorTourismRegNumber}
                   onChangeText={(val) => updateField('sectorTourismRegNumber', val)}
                   placeholder="Number issued by the state tourism depart..."
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                 />
                 {formErrors.sectorTourismRegNumber && (
                   <Text style={styles.errorHelperText}>{formErrors.sectorTourismRegNumber}</Text>
@@ -1398,7 +1540,7 @@ export default function App() {
                   <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" style={{ marginLeft: 6 }}>
                     <Path
                       d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"
-                      stroke="#4A2BC2"
+                      stroke={themeColor('#4A2BC2')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1438,7 +1580,7 @@ export default function App() {
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isPeriodDropdownOpen ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#4B5563"
+                      stroke={themeColor('#4B5563')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1515,7 +1657,7 @@ export default function App() {
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isStateDropdownOpen ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#4B5563"
+                      stroke={themeColor('#4B5563')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1577,7 +1719,7 @@ export default function App() {
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isDivisionDropdownOpen ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#4B5563"
+                      stroke={themeColor('#4B5563')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1641,7 +1783,7 @@ export default function App() {
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isDistrictDropdownOpen ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#4B5563"
+                      stroke={themeColor('#4B5563')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1708,7 +1850,7 @@ export default function App() {
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isSubDistrictDropdownOpen ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#4B5563"
+                      stroke={themeColor('#4B5563')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1775,7 +1917,7 @@ export default function App() {
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isVillageDropdownOpen ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#4B5563"
+                      stroke={themeColor('#4B5563')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1832,7 +1974,7 @@ export default function App() {
                   value={formData.surveyPlotNumber}
                   onChangeText={(val) => updateField('surveyPlotNumber', val)}
                   placeholder="As recorded in the land record"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                 />
                 {formErrors.surveyPlotNumber && (
                   <Text style={styles.errorHelperText}>{formErrors.surveyPlotNumber}</Text>
@@ -1852,7 +1994,7 @@ export default function App() {
                   value={formData.siteArea}
                   onChangeText={(val) => updateField('siteArea', val)}
                   placeholder="Numeric area"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                   keyboardType="numeric"
                 />
                 {formErrors.siteArea && (
@@ -1886,7 +2028,7 @@ export default function App() {
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isUnitAreaDropdownOpen ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#4B5563"
+                      stroke={themeColor('#4B5563')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1953,7 +2095,7 @@ export default function App() {
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isLandHoldingDropdownOpen ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#4B5563"
+                      stroke={themeColor('#4B5563')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -2010,7 +2152,7 @@ export default function App() {
                   value={formData.mapLink}
                   onChangeText={(val) => updateField('mapLink', val)}
                   placeholder="Paste a Google Maps or Apple Maps link to t..."
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                 />
                 {formErrors.mapLink && (
                   <Text style={styles.errorHelperText}>{formErrors.mapLink}</Text>
@@ -2029,9 +2171,9 @@ export default function App() {
                   }}
                 >
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                    <Circle cx={12} cy={12} r={8} stroke="#111827" strokeWidth={1.8} />
-                    <Circle cx={12} cy={12} r={3} fill="#111827" />
-                    <Path d="M12 2v2M12 20v2M2 12h2M20 12h2" stroke="#111827" strokeWidth={1.8} strokeLinecap="round" />
+                    <Circle cx={12} cy={12} r={8} stroke={themeColor('#111827')} strokeWidth={1.8} />
+                    <Circle cx={12} cy={12} r={3} fill={themeColor('#111827')} />
+                    <Path d="M12 2v2M12 20v2M2 12h2M20 12h2" stroke={themeColor('#111827')} strokeWidth={1.8} strokeLinecap="round" />
                   </Svg>
                   <Text style={styles.locationActionText}>Use my current location</Text>
                 </TouchableOpacity>
@@ -2075,7 +2217,7 @@ export default function App() {
                       }
                     }}
                     placeholder="Placeholder"
-                    placeholderTextColor="#9CA3AF"
+                    placeholderTextColor={themeColor('#9CA3AF')}
                     multiline={true}
                     maxLength={200}
                   />
@@ -2084,14 +2226,14 @@ export default function App() {
                       {formData.siteFullAddress.length}/200
                     </Text>
                     <Svg width={10} height={10} viewBox="0 0 10 10" fill="none" style={{ marginLeft: 4 }}>
-                      <Path d="M9 1L1 9M9 5L5 9M9 9L9 9" stroke="#9CA3AF" strokeWidth={1.5} strokeLinecap="round" />
+                      <Path d="M9 1L1 9M9 5L5 9M9 9L9 9" stroke={themeColor('#9CA3AF')} strokeWidth={1.5} strokeLinecap="round" />
                     </Svg>
                   </View>
                 </View>
                 <View style={styles.helperInfoRow}>
                   <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" style={styles.infoIcon}>
-                    <Circle cx={12} cy={12} r={10} stroke="#6B7280" strokeWidth={1.8} />
-                    <Path d="M12 16v-4M12 8h.01" stroke="#6B7280" strokeWidth={2} strokeLinecap="round" />
+                    <Circle cx={12} cy={12} r={10} stroke={themeColor('#6B7280')} strokeWidth={1.8} />
+                    <Path d="M12 16v-4M12 8h.01" stroke={themeColor('#6B7280')} strokeWidth={2} strokeLinecap="round" />
                   </Svg>
                   <Text style={styles.helperInfoText}>Description</Text>
                 </View>
@@ -2110,7 +2252,7 @@ export default function App() {
                   value={formData.sitePinCode}
                   onChangeText={(val) => updateField('sitePinCode', val.replace(/\D/g, '').slice(0, 6))}
                   placeholder="6-digit PIN code"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                   keyboardType="numeric"
                   maxLength={6}
                 />
@@ -2133,8 +2275,8 @@ export default function App() {
               <View style={styles.requirementCard}>
                 <View style={styles.requirementIconCol}>
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                    <Circle cx={12} cy={12} r={10} fill="#06B6D4" />
-                    <Path d="M12 16v-4M12 8h.01" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" />
+                    <Circle cx={12} cy={12} r={10} fill={themeColor('#06B6D4')} />
+                    <Path d="M12 16v-4M12 8h.01" stroke={themeColor('#FFFFFF')} strokeWidth={2.2} strokeLinecap="round" />
                   </Svg>
                 </View>
                 <Text style={styles.requirementCardText}>
@@ -2184,7 +2326,7 @@ export default function App() {
                   value={formData.maxBatchParticipants}
                   onChangeText={(val) => updateField('maxBatchParticipants', val.replace(/\D/g, ''))}
                   placeholder="Number of people"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                   keyboardType="numeric"
                 />
                 {formErrors.maxBatchParticipants && (
@@ -2202,7 +2344,7 @@ export default function App() {
                   value={formData.maxBatchesPerDay}
                   onChangeText={(val) => updateField('maxBatchesPerDay', val.replace(/\D/g, ''))}
                   placeholder="Number of batches"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                   keyboardType="numeric"
                 />
                 {formErrors.maxBatchesPerDay && (
@@ -2233,7 +2375,7 @@ export default function App() {
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isSeasonDropdownOpen ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#4B5563"
+                      stroke={themeColor('#4B5563')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -2297,7 +2439,7 @@ export default function App() {
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isHoursDropdownOpen ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#4B5563"
+                      stroke={themeColor('#4B5563')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -2351,7 +2493,7 @@ export default function App() {
                   value={formData.certifiedLeadsCount}
                   onChangeText={(val) => updateField('certifiedLeadsCount', val.replace(/\D/g, ''))}
                   placeholder="Headcount"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                   keyboardType="numeric"
                 />
                 {formErrors.certifiedLeadsCount && (
@@ -2382,7 +2524,7 @@ export default function App() {
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isQualificationDropdownOpen ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#4B5563"
+                      stroke={themeColor('#4B5563')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -2433,7 +2575,7 @@ export default function App() {
                   value={formData.certifyingBody}
                   onChangeText={(val) => updateField('certifyingBody', val)}
                   placeholder="Institute or authority that issued it"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                 />
                 {formErrors.certifyingBody && (
                   <Text style={styles.errorHelperText}>{formErrors.certifyingBody}</Text>
@@ -2448,7 +2590,7 @@ export default function App() {
                   value={formData.supportStaffCount}
                   onChangeText={(val) => updateField('supportStaffCount', val.replace(/\D/g, ''))}
                   placeholder="Headcount"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                   keyboardType="numeric"
                 />
               </View>
@@ -2479,7 +2621,7 @@ export default function App() {
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isEquipmentHoldDropdownOpen ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#4B5563"
+                      stroke={themeColor('#4B5563')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -2543,7 +2685,7 @@ export default function App() {
                   value={formData.inspectingAgency}
                   onChangeText={(val) => updateField('inspectingAgency', val)}
                   placeholder="Who carried out the inspection"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                 />
                 {formErrors.inspectingAgency && (
                   <Text style={styles.errorHelperText}>{formErrors.inspectingAgency}</Text>
@@ -2563,7 +2705,7 @@ export default function App() {
                   value={formData.liabilityPolicyNumber}
                   onChangeText={(val) => updateField('liabilityPolicyNumber', val)}
                   placeholder="As printed on the policy"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                 />
                 {formErrors.liabilityPolicyNumber && (
                   <Text style={styles.errorHelperText}>{formErrors.liabilityPolicyNumber}</Text>
@@ -2593,7 +2735,7 @@ export default function App() {
                   value={formData.nearestHospitalAndDistance}
                   onChangeText={(val) => updateField('nearestHospitalAndDistance', val)}
                   placeholder="Name and distance in km"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                 />
                 {formErrors.nearestHospitalAndDistance && (
                   <Text style={styles.errorHelperText}>{formErrors.nearestHospitalAndDistance}</Text>
@@ -2612,7 +2754,7 @@ export default function App() {
                     value={formData.emergencyContactNumber}
                     onChangeText={(val) => updateField('emergencyContactNumber', val)}
                     placeholder="Reachable during operating hours"
-                    placeholderTextColor="#9CA3AF"
+                    placeholderTextColor={themeColor('#9CA3AF')}
                     keyboardType="phone-pad"
                   />
                 </View>
@@ -2648,8 +2790,8 @@ export default function App() {
               <View style={[styles.requirementCard, { marginTop: 0, marginBottom: 16 }]}>
                 <View style={styles.requirementIconCol}>
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                    <Circle cx={12} cy={12} r={10} fill="#06B6D4" />
-                    <Path d="M12 11v6M12 8h.01" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" />
+                    <Circle cx={12} cy={12} r={10} fill={themeColor('#06B6D4')} />
+                    <Path d="M12 11v6M12 8h.01" stroke={themeColor('#FFFFFF')} strokeWidth={2.2} strokeLinecap="round" />
                   </Svg>
                 </View>
                 <Text style={styles.requirementCardText}>
@@ -2668,7 +2810,7 @@ export default function App() {
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isSiteDocsExpanded ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#374151"
+                      stroke={themeColor('#374151')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -2686,7 +2828,7 @@ export default function App() {
                             <Svg width={11} height={11} viewBox="0 0 24 24" fill="none">
                               <Path
                                 d="M5 13l4 4L19 7"
-                                stroke="#FFFFFF"
+                                stroke={themeColor('#FFFFFF')}
                                 strokeWidth={3}
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
@@ -2733,7 +2875,7 @@ export default function App() {
                             <Svg width={11} height={11} viewBox="0 0 24 24" fill="none">
                               <Path
                                 d="M5 13l4 4L19 7"
-                                stroke="#FFFFFF"
+                                stroke={themeColor('#FFFFFF')}
                                 strokeWidth={3}
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
@@ -2780,7 +2922,7 @@ export default function App() {
                             <Svg width={11} height={11} viewBox="0 0 24 24" fill="none">
                               <Path
                                 d="M5 13l4 4L19 7"
-                                stroke="#FFFFFF"
+                                stroke={themeColor('#FFFFFF')}
                                 strokeWidth={3}
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
@@ -2843,7 +2985,7 @@ export default function App() {
                             <Svg width={9} height={9} viewBox="0 0 24 24" fill="none">
                               <Path
                                 d="M5 13l4 4L19 7"
-                                stroke="#FFFFFF"
+                                stroke={themeColor('#FFFFFF')}
                                 strokeWidth={3}
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
@@ -2859,7 +3001,7 @@ export default function App() {
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isSafetyDocsExpanded ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#374151"
+                      stroke={themeColor('#374151')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -2875,7 +3017,7 @@ export default function App() {
                         {formData.sopManualFiles && formData.sopManualFiles.length > 0 ? (
                           <View style={styles.docStatusCircleChecked}>
                             <Svg width={11} height={11} viewBox="0 0 24 24" fill="none">
-                              <Path d="M5 13l4 4L19 7" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+                              <Path d="M5 13l4 4L19 7" stroke={themeColor('#FFFFFF')} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
                             </Svg>
                           </View>
                         ) : (
@@ -2904,6 +3046,9 @@ export default function App() {
                           }}
                         />
                       </View>
+                      {formErrors.sopManualDoc && (
+                        <Text style={[styles.errorHelperText, { marginLeft: 28, marginTop: 4 }]}>{formErrors.sopManualDoc}</Text>
+                      )}
                     </View>
 
                     {/* Safety Doc 2: Emergency Action Plan */}
@@ -2911,7 +3056,7 @@ export default function App() {
                       <View style={styles.docItemTitleRow}>
                         {formData.eapPlanFiles && formData.eapPlanFiles.length > 0 ? (
                           <View style={styles.docStatusCircleChecked}>
-                            <Svg width={11} height={11} viewBox="0 0 24 24" fill="none"><Path d="M5 13l4 4L19 7" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" /></Svg>
+                            <Svg width={11} height={11} viewBox="0 0 24 24" fill="none"><Path d="M5 13l4 4L19 7" stroke={themeColor('#FFFFFF')} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" /></Svg>
                           </View>
                         ) : (
                           <View style={styles.docStatusCircleHollow} />
@@ -2939,6 +3084,9 @@ export default function App() {
                           }}
                         />
                       </View>
+                      {formErrors.eapPlanDoc && (
+                        <Text style={[styles.errorHelperText, { marginLeft: 28, marginTop: 4 }]}>{formErrors.eapPlanDoc}</Text>
+                      )}
                     </View>
 
                     {/* Safety Doc 3: Equipment fitness report */}
@@ -2946,7 +3094,7 @@ export default function App() {
                       <View style={styles.docItemTitleRow}>
                         {formData.equipmentInspectionFiles && formData.equipmentInspectionFiles.length > 0 ? (
                           <View style={styles.docStatusCircleChecked}>
-                            <Svg width={11} height={11} viewBox="0 0 24 24" fill="none"><Path d="M5 13l4 4L19 7" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" /></Svg>
+                            <Svg width={11} height={11} viewBox="0 0 24 24" fill="none"><Path d="M5 13l4 4L19 7" stroke={themeColor('#FFFFFF')} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" /></Svg>
                           </View>
                         ) : (
                           <View style={styles.docStatusCircleHollow} />
@@ -2974,6 +3122,9 @@ export default function App() {
                           }}
                         />
                       </View>
+                      {formErrors.equipmentInspectionDoc && (
+                        <Text style={[styles.errorHelperText, { marginLeft: 28, marginTop: 4 }]}>{formErrors.equipmentInspectionDoc}</Text>
+                      )}
                     </View>
 
                     {/* Safety Doc 4: Lead certificates */}
@@ -2981,7 +3132,7 @@ export default function App() {
                       <View style={styles.docItemTitleRow}>
                         {formData.leadCertificatesFiles && formData.leadCertificatesFiles.length > 0 ? (
                           <View style={styles.docStatusCircleChecked}>
-                            <Svg width={11} height={11} viewBox="0 0 24 24" fill="none"><Path d="M5 13l4 4L19 7" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" /></Svg>
+                            <Svg width={11} height={11} viewBox="0 0 24 24" fill="none"><Path d="M5 13l4 4L19 7" stroke={themeColor('#FFFFFF')} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" /></Svg>
                           </View>
                         ) : (
                           <View style={styles.docStatusCircleHollow} />
@@ -3009,6 +3160,9 @@ export default function App() {
                           }}
                         />
                       </View>
+                      {formErrors.leadCertificatesDoc && (
+                        <Text style={[styles.errorHelperText, { marginLeft: 28, marginTop: 4 }]}>{formErrors.leadCertificatesDoc}</Text>
+                      )}
                     </View>
                   </View>
                 )}
@@ -3027,12 +3181,12 @@ export default function App() {
                     <View style={styles.docStatusDotsRow}>
                       <View style={styles.docMiniDotChecked}>
                         <Svg width={9} height={9} viewBox="0 0 24 24" fill="none">
-                          <Path d="M5 13l4 4L19 7" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+                          <Path d="M5 13l4 4L19 7" stroke={themeColor('#FFFFFF')} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
                         </Svg>
                       </View>
                       <View style={styles.docMiniDotChecked}>
                         <Svg width={9} height={9} viewBox="0 0 24 24" fill="none">
-                          <Path d="M5 13l4 4L19 7" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+                          <Path d="M5 13l4 4L19 7" stroke={themeColor('#FFFFFF')} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
                         </Svg>
                       </View>
                     </View>
@@ -3040,7 +3194,7 @@ export default function App() {
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isOnRecordDocsExpanded ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                      stroke="#374151"
+                      stroke={themeColor('#374151')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -3057,7 +3211,7 @@ export default function App() {
                       <View style={styles.docRecordBadgeRow}>
                         <View style={styles.docRecordBadge}>
                           <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
-                            <Path d="M5 13l4 4L19 7" stroke="#047857" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+                            <Path d="M5 13l4 4L19 7" stroke={themeColor('#047857')} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
                           </Svg>
                           <Text style={styles.docRecordBadgeText}>Verified via DigiLocker</Text>
                         </View>
@@ -3074,7 +3228,7 @@ export default function App() {
                       <View style={styles.docRecordBadgeRow}>
                         <View style={styles.docRecordBadge}>
                           <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
-                            <Path d="M5 13l4 4L19 7" stroke="#047857" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+                            <Path d="M5 13l4 4L19 7" stroke={themeColor('#047857')} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
                           </Svg>
                           <Text style={styles.docRecordBadgeText}>Verified on portal</Text>
                         </View>
@@ -3103,7 +3257,7 @@ export default function App() {
                   <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M5 13l4 4L19 7"
-                      stroke="#FFFFFF"
+                      stroke={themeColor('#FFFFFF')}
                       strokeWidth={3}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -3125,7 +3279,7 @@ export default function App() {
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
-                      stroke="#1F2937"
+                      stroke={themeColor('#1F2937')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -3140,7 +3294,7 @@ export default function App() {
                   <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M5 13l4 4L19 7"
-                      stroke="#FFFFFF"
+                      stroke={themeColor('#FFFFFF')}
                       strokeWidth={3}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -3162,7 +3316,7 @@ export default function App() {
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
-                      stroke="#1F2937"
+                      stroke={themeColor('#1F2937')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -3177,7 +3331,7 @@ export default function App() {
                   <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M5 13l4 4L19 7"
-                      stroke="#FFFFFF"
+                      stroke={themeColor('#FFFFFF')}
                       strokeWidth={3}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -3199,7 +3353,7 @@ export default function App() {
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
-                      stroke="#1F2937"
+                      stroke={themeColor('#1F2937')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -3214,7 +3368,7 @@ export default function App() {
                   <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M5 13l4 4L19 7"
-                      stroke="#FFFFFF"
+                      stroke={themeColor('#FFFFFF')}
                       strokeWidth={3}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -3236,7 +3390,7 @@ export default function App() {
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
-                      stroke="#1F2937"
+                      stroke={themeColor('#1F2937')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -3251,7 +3405,7 @@ export default function App() {
                   <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M5 13l4 4L19 7"
-                      stroke="#FFFFFF"
+                      stroke={themeColor('#FFFFFF')}
                       strokeWidth={3}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -3275,7 +3429,7 @@ export default function App() {
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
-                      stroke="#1F2937"
+                      stroke={themeColor('#1F2937')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -3290,7 +3444,7 @@ export default function App() {
                   <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M12 7v7M12 17.5h.01"
-                      stroke="#FFFFFF"
+                      stroke={themeColor('#FFFFFF')}
                       strokeWidth={3}
                       strokeLinecap="round"
                     />
@@ -3311,7 +3465,7 @@ export default function App() {
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
-                      stroke="#B45309"
+                      stroke={themeColor('#B45309')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -3333,7 +3487,7 @@ export default function App() {
                   value={formData.declarationPlace}
                   onChangeText={(val) => updateField('declarationPlace', val)}
                   placeholder="Town or city where you are signing"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                 />
                 {formErrors.declarationPlace && (
                   <Text style={styles.errorHelperText}>{formErrors.declarationPlace}</Text>
@@ -3365,7 +3519,7 @@ export default function App() {
                   value={formData.declarationSignerName}
                   onChangeText={(val) => updateField('declarationSignerName', val)}
                   placeholder="Full name"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={themeColor('#9CA3AF')}
                 />
                 {formErrors.declarationSignerName && (
                   <Text style={styles.errorHelperText}>{formErrors.declarationSignerName}</Text>
@@ -3592,7 +3746,7 @@ export default function App() {
                         <TextInput
                           style={[styles.textInput, formErrors.upiId && styles.inputErrorBorder]}
                           placeholder="e.g. name@upi"
-                          placeholderTextColor="#9CA3AF"
+                          placeholderTextColor={themeColor('#9CA3AF')}
                           value={formData.upiId}
                           onChangeText={(v) => updateField('upiId', v)}
                           autoCapitalize="none"
@@ -3603,8 +3757,8 @@ export default function App() {
 
                         <View style={styles.upiInfoRow}>
                           <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" style={{ marginRight: 6, marginTop: 2 }}>
-                            <Circle cx={12} cy={12} r={10} stroke="#6B7280" strokeWidth={1.8} />
-                            <Path d="M12 16v-4M12 8h.01" stroke="#6B7280" strokeWidth={2} strokeLinecap="round" />
+                            <Circle cx={12} cy={12} r={10} stroke={themeColor('#6B7280')} strokeWidth={1.8} />
+                            <Path d="M12 16v-4M12 8h.01" stroke={themeColor('#6B7280')} strokeWidth={2} strokeLinecap="round" />
                           </Svg>
                           <Text style={styles.upiInfoText}>
                             You will get a request in your UPI app to approve ₹{formData.feeAmount || '5,000'}.
@@ -3645,7 +3799,7 @@ export default function App() {
                           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                             <Path
                               d={isBankDropdownOpen ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
-                              stroke="#4B5563"
+                              stroke={themeColor('#4B5563')}
                               strokeWidth={2}
                               strokeLinecap="round"
                               strokeLinejoin="round"
@@ -3686,8 +3840,8 @@ export default function App() {
                         {!isBankDropdownOpen && (
                           <View style={styles.upiInfoRow}>
                             <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" style={{ marginRight: 6, marginTop: 2 }}>
-                              <Circle cx={12} cy={12} r={10} stroke="#6B7280" strokeWidth={1.8} />
-                              <Path d="M12 16v-4M12 8h.01" stroke="#6B7280" strokeWidth={2} strokeLinecap="round" />
+                              <Circle cx={12} cy={12} r={10} stroke={themeColor('#6B7280')} strokeWidth={1.8} />
+                              <Path d="M12 16v-4M12 8h.01" stroke={themeColor('#6B7280')} strokeWidth={2} strokeLinecap="round" />
                             </Svg>
                             <Text style={styles.upiInfoText}>
                               You will be redirected to your bank's secure site to complete this payment.
@@ -3715,7 +3869,7 @@ export default function App() {
                         <TextInput
                           style={[styles.textInput, formErrors.cardName && styles.inputErrorBorder]}
                           placeholder="As printed on the card"
-                          placeholderTextColor="#9CA3AF"
+                          placeholderTextColor={themeColor('#9CA3AF')}
                           value={formData.cardName}
                           onChangeText={(v) => updateField('cardName', v)}
                         />
@@ -3732,7 +3886,7 @@ export default function App() {
                         <TextInput
                           style={[styles.textInput, formErrors.cardNumber && styles.inputErrorBorder]}
                           placeholder="XXXX - XXXX - XXXX - XXXX"
-                          placeholderTextColor="#9CA3AF"
+                          placeholderTextColor={themeColor('#9CA3AF')}
                           value={formData.cardNumber}
                           onChangeText={(v) => updateField('cardNumber', v)}
                           keyboardType="number-pad"
@@ -3751,7 +3905,7 @@ export default function App() {
                           <TextInput
                             style={[styles.textInput, formErrors.cardExpiry && styles.inputErrorBorder]}
                             placeholder="MM/YY"
-                            placeholderTextColor="#9CA3AF"
+                            placeholderTextColor={themeColor('#9CA3AF')}
                             value={formData.cardExpiry}
                             onChangeText={(v) => updateField('cardExpiry', v)}
                             maxLength={5}
@@ -3767,7 +3921,7 @@ export default function App() {
                           <TextInput
                             style={[styles.textInput, formErrors.cardCvv && styles.inputErrorBorder]}
                             placeholder="XXX"
-                            placeholderTextColor="#9CA3AF"
+                            placeholderTextColor={themeColor('#9CA3AF')}
                             value={formData.cardCvv}
                             onChangeText={(v) => updateField('cardCvv', v)}
                             maxLength={4}
@@ -3793,7 +3947,7 @@ export default function App() {
                       <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
                         <Path
                           d="M5 13l4 4L19 7"
-                          stroke="#FFFFFF"
+                          stroke={themeColor('#FFFFFF')}
                           strokeWidth={3}
                           strokeLinecap="round"
                           strokeLinejoin="round"
@@ -3863,7 +4017,7 @@ export default function App() {
                     <Svg width={11} height={11} viewBox="0 0 24 24" fill="none">
                       <Path
                         d="M5 13l4 4L19 7"
-                        stroke="#FFFFFF"
+                        stroke={themeColor('#FFFFFF')}
                         strokeWidth={3}
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -3892,8 +4046,8 @@ export default function App() {
               <View style={styles.whatNextNoticeBox}>
                 <View style={styles.whatNextNoticeIconCol}>
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                    <Circle cx={12} cy={12} r={10} fill="#06B6D4" />
-                    <Path d="M12 16v-4M12 8h.01" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" />
+                    <Circle cx={12} cy={12} r={10} fill={themeColor('#06B6D4')} />
+                    <Path d="M12 16v-4M12 8h.01" stroke={themeColor('#FFFFFF')} strokeWidth={2.2} strokeLinecap="round" />
                   </Svg>
                 </View>
                 <View style={{ flex: 1, marginLeft: 10 }}>
@@ -4047,7 +4201,7 @@ export default function App() {
           >
             <View style={styles.redirectModalCard}>
               <View style={styles.redirectSpinnerRow}>
-                <Ux4gSpinner size={46} color="#7C3AED" strokeWidth={4.5} />
+                <Ux4gSpinner size={46} color={themeColor('#7C3AED')} strokeWidth={4.5} />
               </View>
 
               <Text style={styles.redirectModalTitle}>Redirecting..</Text>
@@ -4096,7 +4250,7 @@ export default function App() {
                     <View style={styles.timelineIconCol}>
                       <View style={styles.timelineDotDone}>
                         <Svg width={10} height={10} viewBox="0 0 24 24" fill="none">
-                          <Path d="M5 13l4 4L19 7" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+                          <Path d="M5 13l4 4L19 7" stroke={themeColor('#FFFFFF')} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
                         </Svg>
                       </View>
                       <View style={styles.timelineLineDone} />
@@ -4148,7 +4302,7 @@ export default function App() {
 
               <View style={{ paddingHorizontal: 16, paddingBottom: 16, paddingTop: 10 }}>
                 <TouchableOpacity
-                  style={[styles.modalPrimaryBtn, { backgroundColor: '#4F28D9', marginBottom: 10 }]}
+                  style={[styles.modalPrimaryBtn, { backgroundColor: themeColor('#4F28D9'), marginBottom: 10 }]}
                   onPress={() => setShowTrackingModal(false)}
                   activeOpacity={0.8}
                 >
@@ -4156,7 +4310,7 @@ export default function App() {
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={[styles.modalPrimaryBtn, { backgroundColor: '#F3F4F6' }]}
+                  style={[styles.modalPrimaryBtn, { backgroundColor: themeColor('#F3F4F6') }]}
                   onPress={() => {
                     setShowTrackingModal(false);
                     setStep(1);
@@ -4167,7 +4321,7 @@ export default function App() {
                   }}
                   activeOpacity={0.8}
                 >
-                  <Text style={[styles.modalPrimaryBtnText, { color: '#4B5563' }]}>Restart Flow from Step 1</Text>
+                  <Text style={[styles.modalPrimaryBtnText, { color: themeColor('#4B5563') }]}>Restart Flow from Step 1</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -4332,7 +4486,7 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
+const createLightStyles = () => ({
   safeArea: {
     flex: 1,
     backgroundColor: '#FFFFFF',
@@ -5872,6 +6026,8 @@ const styles = StyleSheet.create({
     color: '#4A2BC2',
   },
 });
+
+applyUx4gColorScheme(false);
 `;
   }, []);
 
@@ -6040,7 +6196,7 @@ const styles = StyleSheet.create({
           </span>
         </div>
         <div style={{ minHeight: 880, width: '100%' }}>
-          <iframe
+          <iframe sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerPolicy="strict-origin-when-cross-origin"
             src={snackUrl}
             style={{
               width: '100%',

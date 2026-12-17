@@ -319,7 +319,11 @@ function buildCommonStylesFile(appCode: string): string {
     .slice(stylesStart)
     .trim()
     .replace('const STATUSBAR_HEIGHT =', 'export const STATUSBAR_HEIGHT =')
-    .replace('const styles = StyleSheet.create(', 'export const styles = StyleSheet.create(');
+    .replace('const styles = StyleSheet.create(', 'export const styles = StyleSheet.create(')
+    // The page code wraps its styles in a light/dark factory; the modular project keeps
+    // the plain light StyleSheet, so turn the factory back into an exported StyleSheet.
+    .replace('const createLightStyles = () => ({', 'export const styles = StyleSheet.create({')
+    .replace(/\n\s*applyUx4gColorScheme\(false\);[^\n]*/, '');
 
   return `import { StyleSheet, Platform, StatusBar } from 'react-native';
 import { UX4GColors } from 'ux4g-react-native-components';
@@ -1615,6 +1619,8 @@ export function buildTourOperatorModularProject(fullAppCodeString: string): Reco
           react: '18.2.0',
           'react-native': '0.74.5',
           'react-native-svg': '15.2.0',
+          'expo-document-picker': '~12.0.2',
+          'expo-image-picker': '~15.0.7',
           'ux4g-react-native-components': '^1.2.2',
         },
         devDependencies: {
@@ -1633,7 +1639,7 @@ export function buildTourOperatorModularProject(fullAppCodeString: string): Reco
           slug: 'ux4g-tour-operator-registration-flow',
           version: '1.0.0',
           orientation: 'portrait',
-          userInterfaceStyle: 'light',
+          userInterfaceStyle: 'automatic',
           splash: {
             resizeMode: 'contain',
             backgroundColor: '#ffffff',

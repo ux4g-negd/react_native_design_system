@@ -9,7 +9,7 @@ interface TourismProjectApprovalFlowDocProps {
 }
 
 // Official Snack ID for Tourism Project Approval Flow (Complete 5-Step Workflow with Ux4gDatePicker)
-const SNACK_ID = 'rhxSRJie_EddhEkLmtZYD';
+const SNACK_ID = '_rQcVQCq15dNLheEVlURB';
 
 export const TourismProjectApprovalFlowDoc: React.FC<TourismProjectApprovalFlowDocProps> = ({ isDark }) => {
   const [isDownloadingZip, setIsDownloadingZip] = useState<boolean>(false);
@@ -42,6 +42,7 @@ import {
   SafeAreaView,
   StatusBar,
   Platform,
+  useColorScheme,
 } from 'react-native';
 import Svg, { Path, Circle } from 'react-native-svg';
 import {
@@ -58,9 +59,132 @@ import {
   Ux4gButton,
   Ux4gDatePicker,
   Ux4gThemeProvider,
-  UX4GColors,
+  UX4GColors as UX4GBaseColors,
 } from 'ux4g-react-native-components';
 import NationalEmblem from './NationalEmblem';
+
+// ── Dark mode support ──────────────────────────────────────────────────────
+// The device colour scheme (useColorScheme) drives the whole flow. In dark
+// mode the UX4G palette is swapped for a lightness-inverted copy (same hues),
+// the StyleSheet is rebuilt from it, and Ux4gThemeProvider receives isDark so
+// the UX4G components switch to their own dark tokens.
+const UX4GColors = { ...UX4GBaseColors };
+let isDarkPaletteActive = false;
+let styles = null;
+
+const parseColorValue = (value) => {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  const hexMatch = /^#([0-9a-fA-F]{3,8})$/.exec(v);
+  if (hexMatch) {
+    let h = hexMatch[1];
+    if (h.length === 3 || h.length === 4) {
+      h = h.split('').map((ch) => ch + ch).join('');
+    }
+    if (h.length !== 6 && h.length !== 8) return null;
+    return {
+      r: parseInt(h.slice(0, 2), 16),
+      g: parseInt(h.slice(2, 4), 16),
+      b: parseInt(h.slice(4, 6), 16),
+      a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1,
+      hexAlpha: h.length === 8 ? h.slice(6, 8) : '',
+      format: 'hex',
+    };
+  }
+  const rgbMatch = /^rgba?[(]([^)]*)[)]$/i.exec(v);
+  if (rgbMatch) {
+    const parts = rgbMatch[1].split(',').map((p) => parseFloat(p));
+    if (parts.length < 3 || parts.some((p) => isNaN(p))) return null;
+    return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1, format: 'rgb' };
+  }
+  return null;
+};
+
+const invertLightness = (r, g, b) => {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  let h = 0;
+  let s = 0;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+    else if (max === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    h /= 6;
+  }
+  // White maps to a near-black surface, black maps to an off-white text tone.
+  const nl = 0.08 + (1 - l) * 0.86;
+  if (s === 0) {
+    const grey = Math.round(nl * 255);
+    return [grey, grey, grey];
+  }
+  const hue2rgb = (p, q, t) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  const q = nl < 0.5 ? nl * (1 + s) : nl + s - nl * s;
+  const p = 2 * nl - q;
+  return [hue2rgb(p, q, h + 1 / 3), hue2rgb(p, q, h), hue2rgb(p, q, h - 1 / 3)].map((x) =>
+    Math.round(x * 255)
+  );
+};
+
+const toHexByte = (n) => (n < 16 ? '0' : '') + n.toString(16);
+
+const toDarkColor = (value) => {
+  const c = parseColorValue(value);
+  if (!c || c.a === 0) return value;
+  // Keep translucent dark scrims (modal backdrops, shadows) dark.
+  if (c.a < 1 && (c.r + c.g + c.b) / 3 < 60) return value;
+  const rgb = invertLightness(c.r, c.g, c.b);
+  if (c.format === 'hex') return '#' + rgb.map(toHexByte).join('') + c.hexAlpha;
+  return 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + c.a + ')';
+};
+
+const DARK_UX4G_COLORS = Object.keys(UX4GBaseColors).reduce((acc, key) => {
+  acc[key] = toDarkColor(UX4GBaseColors[key]);
+  return acc;
+}, {});
+
+const toDarkStyles = (node) => {
+  if (Array.isArray(node)) return node.map(toDarkStyles);
+  if (!node || typeof node !== 'object') return node;
+  const out = {};
+  Object.keys(node).forEach((key) => {
+    const val = node[key];
+    if (typeof val === 'string' && /color$/i.test(key) && key !== 'shadowColor') {
+      out[key] = toDarkColor(val);
+    } else if (val && typeof val === 'object') {
+      out[key] = toDarkStyles(val);
+    } else {
+      out[key] = val;
+    }
+  });
+  return out;
+};
+
+// Use for literal colours in JSX so they follow the active colour scheme.
+const themeColor = (color) => (isDarkPaletteActive ? toDarkColor(color) : color);
+
+const applyUx4gColorScheme = (isDark) => {
+  if (styles && isDarkPaletteActive === isDark) return;
+  isDarkPaletteActive = false;
+  Object.assign(UX4GColors, UX4GBaseColors);
+  const lightStyles = createLightStyles();
+  styles = StyleSheet.create(isDark ? toDarkStyles(lightStyles) : lightStyles);
+  if (isDark) Object.assign(UX4GColors, DARK_UX4G_COLORS);
+  isDarkPaletteActive = isDark;
+};
 
 // Helper to parse 'DD/MM/YYYY' or ISO string to Date object
 const parseDate = (str) => {
@@ -163,6 +287,9 @@ const LENDER_OPTIONS = [
 ];
 
 export default function App() {
+  const colorScheme = useColorScheme();
+  const isDarkMode = colorScheme === 'dark';
+  applyUx4gColorScheme(isDarkMode);
   const [step, setStep] = useState(1);
   const [isNavMenuOpen, setIsNavMenuOpen] = useState(false);
   const [savedTime, setSavedTime] = useState('3:14 PM');
@@ -251,8 +378,62 @@ export default function App() {
     triggerToast('Draft saved at ' + timeStr);
   };
 
+  // Required (*) fields of each step. A step can only be left forwards once
+  // everything it marks as required has been filled in.
+  const getMissingFieldsForStep = (stepNum) => {
+    const missing = [];
+    const isBlank = (value) => !String(value || '').trim();
+    const hasNoFiles = (files) => !files || files.length === 0;
+    if (stepNum === 1) {
+      if (isBlank(formData.sanctionNumber)) missing.push('Sanction order, LOI or SIPB application number');
+      if (!formData.projectType || formData.projectType.length === 0) missing.push('Type of tourism project');
+      if (!formData.projectNature) missing.push('New project or expansion');
+      if (isBlank(formData.projectCost)) missing.push('Total cost of the project');
+      if (!formData.sanctionRevised) missing.push('Whether the sanction order has been revised');
+    } else if (stepNum === 2) {
+      if (isBlank(formData.subsidyClaimed)) missing.push('Capital investment subsidy claimed');
+      if (isBlank(formData.ownContribution)) missing.push('Your own contribution');
+      if (isBlank(formData.otherGrants)) missing.push('Other grants or subsidies');
+      if (!formData.hasBorrowed) missing.push('Whether you have borrowed for this project');
+      if (isBlank(formData.anythingElse)) missing.push('Anything else');
+      if (formData.hasBorrowed === 'yes') {
+        if (isBlank(formData.amountBorrowed)) missing.push('Amount borrowed');
+        if (!formData.lender || formData.lender.length === 0) missing.push('Bank or financial institution');
+        if (isBlank(formData.branch)) missing.push('Branch');
+        if (isBlank(formData.interestRate)) missing.push('Interest rate');
+        if (isBlank(formData.loanTerm)) missing.push('Term');
+        if (hasNoFiles(formData.loanSanctionFiles)) missing.push('Loan sanction letter');
+        if (hasNoFiles(formData.repaymentScheduleFiles)) missing.push('Interest repayment schedule');
+      }
+    } else if (stepNum === 3) {
+      if (!formData.hasProjectCompleted) missing.push('Whether the project has been completed');
+      if (formData.hasProjectCompleted === 'yes') {
+        if (isBlank(formData.completionDate)) missing.push('Date of completion');
+        if (hasNoFiles(formData.occupancyCertFiles)) missing.push('Occupancy or completion certificate');
+        if (hasNoFiles(formData.inspectionReportFiles)) missing.push('Inspection report by the departmental committee');
+        if (hasNoFiles(formData.fireNocFiles)) missing.push('Fire safety clearance / NOC');
+        if (hasNoFiles(formData.pollutionNocFiles)) missing.push('State Pollution Control Board CTE / CTO');
+        if (hasNoFiles(formData.layoutMapFiles)) missing.push('Approved Building Layout Plan & Map');
+        if (hasNoFiles(formData.projectPhotoFiles)) missing.push('Geo-tagged photographs of completed project & facilities');
+      }
+    } else if (stepNum === 4) {
+      if (!formData.declarationAccuracy) missing.push('Declaration that the information is accurate');
+      if (!formData.declarationInspection) missing.push('Consent to a physical inspection');
+    }
+    return missing;
+  };
+
+  const showMissingFields = (stepNum, missing) => {
+    alert('Step ' + stepNum + ' is incomplete. Please fill the required (*) fields: ' + missing.join(', '));
+  };
+
   const handleContinue = () => {
     if (step < 5) {
+      const missing = getMissingFieldsForStep(step);
+      if (missing.length > 0) {
+        showMissingFields(step, missing);
+        return;
+      }
       setStep((prev) => prev + 1);
       scrollRef.current?.scrollTo({ y: 0, animated: true });
     } else {
@@ -268,6 +449,18 @@ export default function App() {
   };
 
   const jumpToStep = (targetStep) => {
+    if (targetStep > step) {
+      // Moving forwards: every step in between must be complete and already reached.
+      for (let s = step; s < targetStep; s++) {
+        const missing = getMissingFieldsForStep(s);
+        if (missing.length > 0) {
+          setIsNavMenuOpen(false);
+          if (s !== step) setStep(s);
+          showMissingFields(s, missing);
+          return;
+        }
+      }
+    }
     setStep(targetStep);
     setIsNavMenuOpen(false);
     scrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -276,7 +469,7 @@ export default function App() {
   const activeMeta = STEP_METADATA[step] || STEP_METADATA[1];
 
   return (
-    <Ux4gThemeProvider>
+    <Ux4gThemeProvider isDark={isDarkMode}>
       <SafeAreaView style={styles.safeArea}>
         <StatusBar barStyle="light-content" backgroundColor={UX4GColors.primary} />
 
@@ -338,7 +531,7 @@ export default function App() {
               variant="successLight"
               height={34}
               title={'Saved ' + savedTime}
-              titleStyle={{ fontSize: 12.5, fontWeight: '600', color: '#166534', includeFontPadding: false }}
+              titleStyle={{ fontSize: 12.5, fontWeight: '600', color: themeColor('#166534'), includeFontPadding: false }}
               contentAlignment="right"
               leadingIcon={
                 <View style={{ marginRight: -10, justifyContent: 'center', alignItems: 'center' }}>
@@ -357,7 +550,7 @@ export default function App() {
               paddingStyle={{ paddingVertical: 4, paddingHorizontal: 12 }}
               marginStyle={{ marginHorizontal: 16, marginTop: 10, marginBottom: 4 }}
               containerStyle={{
-                backgroundColor: '#f2fcef',
+                backgroundColor: themeColor('#f2fcef'),
                 borderColor: 'transparent',
                 borderWidth: 0,
                 elevation: 0,
@@ -1438,7 +1631,7 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
+const createLightStyles = () => ({
   safeArea: {
     flex: 1,
     backgroundColor: UX4GColors.neutral50,
@@ -2157,6 +2350,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 });
+
+applyUx4gColorScheme(false);
 `;
   }, []);
 
@@ -2263,7 +2458,7 @@ const styles = StyleSheet.create({
           </span>
         </div>
         <div style={{ minHeight: 880, width: '100%' }}>
-          <iframe
+          <iframe sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerPolicy="strict-origin-when-cross-origin"
             src={snackUrl}
             style={{
               width: '100%',

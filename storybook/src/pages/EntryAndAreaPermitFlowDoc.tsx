@@ -7,7 +7,7 @@ interface EntryAndAreaPermitFlowDocProps {
 }
 
 // Official Snack ID for Entry and Area Permit Flow (Complete 9-Step Flow)
-const SNACK_ID = 'QpL_w1C87rb9VGQrTpCA4';
+const SNACK_ID = 'WeH7YJm1cbDLZo5x4Gcqx';
 
 export const EntryAndAreaPermitFlowDoc: React.FC<EntryAndAreaPermitFlowDocProps> = ({ isDark }) => {
   const [isDownloadingZip, setIsDownloadingZip] = useState<boolean>(false);
@@ -27,11 +27,13 @@ import {
   Modal,
   Animated,
   Easing,
+  Image,
+  useColorScheme,
 } from 'react-native';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
 import {
   Ux4gThemeProvider,
-  UX4GColors,
+  UX4GColors as UX4GBaseColors,
   Ux4gAadhaarInputField,
   Ux4gOtpInput,
   Ux4gInputField,
@@ -48,6 +50,131 @@ import {
   Ux4gSpinner,
   Ux4gModal,
 } from 'ux4g-react-native-components';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+
+// ── Dark mode support ──────────────────────────────────────────────────────
+// The device colour scheme (useColorScheme) drives the whole flow. In dark
+// mode the UX4G palette is swapped for a lightness-inverted copy (same hues),
+// the StyleSheet is rebuilt from it, and Ux4gThemeProvider receives isDark so
+// the UX4G components switch to their own dark tokens.
+const UX4GColors = { ...UX4GBaseColors };
+let isDarkPaletteActive = false;
+let styles = null;
+
+const parseColorValue = (value) => {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  const hexMatch = /^#([0-9a-fA-F]{3,8})$/.exec(v);
+  if (hexMatch) {
+    let h = hexMatch[1];
+    if (h.length === 3 || h.length === 4) {
+      h = h.split('').map((ch) => ch + ch).join('');
+    }
+    if (h.length !== 6 && h.length !== 8) return null;
+    return {
+      r: parseInt(h.slice(0, 2), 16),
+      g: parseInt(h.slice(2, 4), 16),
+      b: parseInt(h.slice(4, 6), 16),
+      a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1,
+      hexAlpha: h.length === 8 ? h.slice(6, 8) : '',
+      format: 'hex',
+    };
+  }
+  const rgbMatch = /^rgba?[(]([^)]*)[)]$/i.exec(v);
+  if (rgbMatch) {
+    const parts = rgbMatch[1].split(',').map((p) => parseFloat(p));
+    if (parts.length < 3 || parts.some((p) => isNaN(p))) return null;
+    return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1, format: 'rgb' };
+  }
+  return null;
+};
+
+const invertLightness = (r, g, b) => {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  let h = 0;
+  let s = 0;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+    else if (max === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    h /= 6;
+  }
+  // White maps to a near-black surface, black maps to an off-white text tone.
+  const nl = 0.08 + (1 - l) * 0.86;
+  if (s === 0) {
+    const grey = Math.round(nl * 255);
+    return [grey, grey, grey];
+  }
+  const hue2rgb = (p, q, t) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  const q = nl < 0.5 ? nl * (1 + s) : nl + s - nl * s;
+  const p = 2 * nl - q;
+  return [hue2rgb(p, q, h + 1 / 3), hue2rgb(p, q, h), hue2rgb(p, q, h - 1 / 3)].map((x) =>
+    Math.round(x * 255)
+  );
+};
+
+const toHexByte = (n) => (n < 16 ? '0' : '') + n.toString(16);
+
+const toDarkColor = (value) => {
+  const c = parseColorValue(value);
+  if (!c || c.a === 0) return value;
+  // Keep translucent dark scrims (modal backdrops, shadows) dark.
+  if (c.a < 1 && (c.r + c.g + c.b) / 3 < 60) return value;
+  const rgb = invertLightness(c.r, c.g, c.b);
+  if (c.format === 'hex') return '#' + rgb.map(toHexByte).join('') + c.hexAlpha;
+  return 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + c.a + ')';
+};
+
+const DARK_UX4G_COLORS = Object.keys(UX4GBaseColors).reduce((acc, key) => {
+  acc[key] = toDarkColor(UX4GBaseColors[key]);
+  return acc;
+}, {});
+
+const toDarkStyles = (node) => {
+  if (Array.isArray(node)) return node.map(toDarkStyles);
+  if (!node || typeof node !== 'object') return node;
+  const out = {};
+  Object.keys(node).forEach((key) => {
+    const val = node[key];
+    if (typeof val === 'string' && /color$/i.test(key) && key !== 'shadowColor') {
+      out[key] = toDarkColor(val);
+    } else if (val && typeof val === 'object') {
+      out[key] = toDarkStyles(val);
+    } else {
+      out[key] = val;
+    }
+  });
+  return out;
+};
+
+// Use for literal colours in JSX so they follow the active colour scheme.
+const themeColor = (color) => (isDarkPaletteActive ? toDarkColor(color) : color);
+
+const applyUx4gColorScheme = (isDark) => {
+  if (styles && isDarkPaletteActive === isDark) return;
+  isDarkPaletteActive = false;
+  Object.assign(UX4GColors, UX4GBaseColors);
+  const lightStyles = createLightStyles();
+  styles = StyleSheet.create(isDark ? toDarkStyles(lightStyles) : lightStyles);
+  if (isDark) Object.assign(UX4GColors, DARK_UX4G_COLORS);
+  isDarkPaletteActive = isDark;
+};
 
 const Ux4gFileUploader = Ux4gFileUpload;
 import NationalEmblem from './NationalEmblem';
@@ -236,6 +363,9 @@ const formatDate = (date) => {
 };
 
 export default function App() {
+  const colorScheme = useColorScheme();
+  const isDarkMode = colorScheme === 'dark';
+  applyUx4gColorScheme(isDarkMode);
   const [step, setStep] = useState(1);
   const [feeSubStep, setFeeSubStep] = useState('summary');
   const [isRedirecting, setIsRedirecting] = useState(false);
@@ -256,7 +386,8 @@ export default function App() {
   // Full 9-Step Application State
   const [formData, setFormData] = useState({
     // Step 1: Aadhaar Verification & eKYC (Initialized with valid sample data for seamless end-to-end testing)
-    aadhaarNumber: '9999 4444 8888',
+    // Starts empty: the applicant types their own Aadhaar (checked with the UIDAI Verhoeff checksum).
+    aadhaarNumber: '',
     consentAadhaar: true,
     otp: '123456',
     
@@ -329,7 +460,7 @@ export default function App() {
     ],
 
     // Step 5: Health & Emergency
-    medicalConditions: [],
+    medicalConditions: ['none'],
     conditionDetails: 'Mild altitude sensitivity',
     emergencyContactName: 'Sunita Joshi',
     emergencyContactNumber: '98110 22334',
@@ -348,6 +479,8 @@ export default function App() {
     passportPhotoFileName: 'passport_photo_ramesh.jpg',
     passportPhotoUploaded: true,
     isCameraAllowed: false,
+    livePhotoUri: '',
+    supportingDocFileName: '',
     idProofUploaded: true,
     idProofFileName: 'Aadhaar_Card_Verified.pdf',
     itineraryUploaded: true,
@@ -386,8 +519,43 @@ export default function App() {
     }, 3000);
   };
 
+  // Verhoeff checksum (UIDAI) – the same rule Ux4gAadhaarInputField uses to show its error state.
+  const isValidAadhaarChecksum = (digits) => {
+    const d = [
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+      [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
+      [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
+      [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+      [4, 0, 1, 2, 3, 9, 5, 6, 7, 8],
+      [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+      [6, 5, 9, 8, 7, 1, 0, 4, 3, 2],
+      [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+      [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
+      [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+    ];
+    const p = [
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+      [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
+      [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
+      [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+      [9, 4, 5, 8, 1, 2, 7, 3, 6, 0],
+      [4, 2, 8, 9, 5, 7, 0, 6, 3, 1],
+      [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
+      [7, 0, 4, 6, 9, 1, 5, 8, 2, 3],
+    ];
+    let c = 0;
+    const reversed = String(digits).split('').reverse();
+    for (let i = 0; i < reversed.length; i++) {
+      c = d[c][p[i % 8][parseInt(reversed[i], 10)]];
+    }
+    return c === 0;
+  };
+
+  const isAadhaarDigitsValid = (digits) =>
+    digits.length === 12 && !digits.startsWith('0') && !digits.startsWith('1') && isValidAadhaarChecksum(digits);
+
   const cleanAadhaar = (formData.aadhaarNumber || '').replace(/[^0-9]/g, '');
-  const isAadhaarValid = cleanAadhaar.length === 12 && !cleanAadhaar.startsWith('0') && !cleanAadhaar.startsWith('1');
+  const isAadhaarValid = isAadhaarDigitsValid(cleanAadhaar);
 
   const updateField = (key, value) => {
     setFormData((prev) => {
@@ -399,7 +567,7 @@ export default function App() {
       }
       if (key === 'aadhaarNumber') {
         const digits = String(value).replace(/[^0-9]/g, '');
-        if (digits.length === 12 && !digits.startsWith('0') && !digits.startsWith('1')) {
+        if (isAadhaarDigitsValid(digits)) {
           triggerToast('12-digit Aadhaar verified. OTP section activated.');
         }
       }
@@ -454,6 +622,8 @@ export default function App() {
       errs.aadhaarNumber = 'Aadhaar number must contain 12 digits (entered ' + cleanAadhaar.length + ' of 12)';
     } else if (cleanAadhaar.startsWith('0') || cleanAadhaar.startsWith('1')) {
       errs.aadhaarNumber = 'Aadhaar number cannot start with 0 or 1';
+    } else if (!isValidAadhaarChecksum(cleanAadhaar)) {
+      errs.aadhaarNumber = 'Please enter a valid Aadhaar number';
     }
 
     if (!formData.consentAadhaar) {
@@ -846,6 +1016,9 @@ export default function App() {
     if (!formData.emergencyContactRelation) {
       errs.emergencyContactRelation = 'Relationship is required';
     }
+    if (!formData.medicalConditions || formData.medicalConditions.length === 0) {
+      errs.medicalConditions = 'Select the conditions that apply, or "None of these"';
+    }
 
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
@@ -861,8 +1034,79 @@ export default function App() {
     triggerToast('Health & emergency details saved. Proceeding to Step 6.');
   };
 
+  // Live photograph: ask for camera access and capture a real photo (expo-image-picker).
+  const handleAllowCamera = async () => {
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (permission && permission.granted === false) {
+        triggerToast('Camera permission is required to take a live photograph.');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions ? ImagePicker.MediaTypeOptions.Images : 'images',
+        allowsEditing: true,
+        aspect: [3, 4],
+        quality: 0.8,
+      });
+      if (!result || result.canceled) return;
+      const asset = result.assets && result.assets.length ? result.assets[0] : null;
+      if (!asset || !asset.uri) return;
+      updateField('photoMode', 'live');
+      updateField('livePhotoUri', asset.uri);
+      updateField('isCameraAllowed', true);
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next.photo;
+        return next;
+      });
+      triggerToast('Live photograph captured.');
+    } catch (e) {
+      triggerToast('Could not open the camera. Please try again.');
+    }
+  };
+
+  // Optional supporting document (expo-document-picker).
+  const handleAttachSupportingDoc = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/jpeg', 'image/png'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (!result || result.canceled) return;
+      const asset = result.assets && result.assets.length ? result.assets[0] : null;
+      if (!asset) return;
+      if (asset.size && asset.size > 5 * 1024 * 1024) {
+        triggerToast(asset.name + ' is larger than 5 MB. Please choose a smaller file.');
+        return;
+      }
+      updateField('supportingDocFileName', asset.name || 'supporting_document');
+      triggerToast('Supporting document attached: ' + (asset.name || 'document'));
+    } catch (e) {
+      triggerToast('Could not open the file picker. Please try again.');
+    }
+  };
+
   // Step 6 Validation Check
   const handleContinueStep6 = () => {
+    const errs = {};
+    if (formData.photoMode === 'live') {
+      if (!formData.isCameraAllowed || !formData.livePhotoUri) {
+        errs.photo = 'Allow camera access to take the live photograph, or upload a passport-size photograph';
+      }
+    } else if (!formData.passportPhotoUploaded) {
+      errs.photo = 'Please upload a passport-size photograph';
+    }
+    if (!formData.idProofFileName) {
+      errs.idProof = 'Identity document is required';
+    }
+
+    if (Object.keys(errs).length > 0) {
+      setErrors(errs);
+      triggerToast(Object.values(errs)[0]);
+      return;
+    }
+
     setErrors({});
     setStep(7);
     scrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -987,6 +1231,16 @@ export default function App() {
   };
 
   const jumpToStep = (targetStep) => {
+    if (targetStep > step) {
+      // Going forwards must pass the current step's validation, one step at a time.
+      setIsNavMenuOpen(false);
+      if (targetStep === step + 1) {
+        handleContinue();
+      } else {
+        triggerToast('Please complete Step ' + step + ' and continue step by step.');
+      }
+      return;
+    }
     setIsRedirecting(false);
     setErrors({});
     setStep(targetStep);
@@ -1000,7 +1254,7 @@ export default function App() {
   const activeMeta = STEP_METADATA[step] || STEP_METADATA[1];
 
   return (
-    <Ux4gThemeProvider>
+    <Ux4gThemeProvider isDark={isDarkMode}>
       <SafeAreaView style={styles.safeArea}>
         <StatusBar barStyle="light-content" backgroundColor={UX4GColors.primary} />
 
@@ -1074,7 +1328,7 @@ export default function App() {
                 </View>
               }
               contentAlignment="right"
-              backgroundColor="#f2fcef"
+              backgroundColor={themeColor('#f2fcef')}
               borderColor="transparent"
               height={36}
               marginStyle={{ marginHorizontal: 0, marginVertical: 0 }}
@@ -1121,7 +1375,7 @@ export default function App() {
               {/* Official UX4G Aadhaar Input Component */}
               <View style={styles.fieldGroup}>
                 <Ux4gAadhaarInputField
-                  label="Aadhaar or VID number"
+                  label="Aadhaar number"
                   required
                   value={formData.aadhaarNumber}
                   onValueChange={(val) => updateField('aadhaarNumber', val)}
@@ -1131,7 +1385,7 @@ export default function App() {
                   status={errors.aadhaarNumber ? 'error' : 'defaultStatus'}
                   caption={
                     errors.aadhaarNumber ||
-                    '12-digit Aadhaar or 16-digit VID. Masked as you type — the number is never shown in full again.'
+                    '12-digit Aadhaar number. Masked as you type — the number is never shown in full again.'
                   }
                   size="large"
                 />
@@ -1184,7 +1438,7 @@ export default function App() {
                 titleStyle={{
                   fontSize: 13,
                   fontWeight: '700',
-                  color: '#002329',
+                  color: themeColor('#002329'),
                   lineHeight: 18,
                   includeFontPadding: false,
                 }}
@@ -1194,7 +1448,7 @@ export default function App() {
                       width: 16,
                       height: 16,
                       borderRadius: 8,
-                      backgroundColor: '#13c2c2',
+                      backgroundColor: themeColor('#13c2c2'),
                       justifyContent: 'center',
                       alignItems: 'center',
                       marginRight: -6,
@@ -1203,7 +1457,7 @@ export default function App() {
                   >
                     <Text
                       style={{
-                        color: '#ffffff',
+                        color: themeColor('#ffffff'),
                         fontSize: 10.5,
                         fontWeight: '700',
                         fontStyle: 'italic',
@@ -1216,10 +1470,10 @@ export default function App() {
                   </View>
                 }
                 subtitleWidget={
-                  <Text style={{ fontSize: 12, lineHeight: 17, color: '#475569', marginTop: 2 }}>
+                  <Text style={{ fontSize: 12, lineHeight: 17, color: themeColor('#475569'), marginTop: 2 }}>
                     {'Named counters are listed on the service page — you do not need an Aadhaar number to obtain this permit. '}
                     <Text
-                      style={{ color: '#08979c', fontWeight: '600' }}
+                      style={{ color: themeColor('#08979c'), fontWeight: '600' }}
                       onPress={() => triggerToast('Opening list of local district administrative counters')}
                     >
                       See the list of counters
@@ -1229,8 +1483,8 @@ export default function App() {
                 paddingStyle={{ paddingHorizontal: 12, paddingVertical: 10 }}
                 marginStyle={{ marginHorizontal: 0, marginVertical: 14 }}
                 containerStyle={{
-                  backgroundColor: '#e6fffb',
-                  borderColor: '#87e8de',
+                  backgroundColor: themeColor('#e6fffb'),
+                  borderColor: themeColor('#87e8de'),
                   borderWidth: 1,
                   borderRadius: 6,
                   elevation: 0,
@@ -1246,20 +1500,20 @@ export default function App() {
                     style={{
                       flexDirection: 'row',
                       alignItems: 'center',
-                      backgroundColor: '#F0FDF4',
+                      backgroundColor: themeColor('#F0FDF4'),
                       paddingHorizontal: 8,
                       paddingVertical: 3,
                       borderRadius: 12,
                       borderWidth: 1,
-                      borderColor: '#BBF7D0',
+                      borderColor: themeColor('#BBF7D0'),
                       gap: 4,
                     }}
                   >
                     <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
-                      <Circle cx={12} cy={12} r={10} stroke="#16A34A" strokeWidth={2.2} />
-                      <Path d="M8 12l2.5 2.5L16 9" stroke="#16A34A" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+                      <Circle cx={12} cy={12} r={10} stroke={themeColor('#16A34A')} strokeWidth={2.2} />
+                      <Path d="M8 12l2.5 2.5L16 9" stroke={themeColor('#16A34A')} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
                     </Svg>
-                    <Text style={{ fontSize: 11, fontWeight: '600', color: '#166534' }}>Verified via eKYC</Text>
+                    <Text style={{ fontSize: 11, fontWeight: '600', color: themeColor('#166534') }}>Verified via eKYC</Text>
                   </View>
                 )}
               </View>
@@ -1749,7 +2003,7 @@ export default function App() {
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isPrimaryCollapsed ? "M6 9l6 6 6-6" : "M18 15l-6-6-6 6"}
-                      stroke="#111827"
+                      stroke={themeColor('#111827')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1817,7 +2071,7 @@ export default function App() {
                           <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                             <Path
                               d={traveller.isExpanded ? "M18 15l-6-6-6 6" : "M6 9l6 6 6-6"}
-                              stroke="#111827"
+                              stroke={themeColor('#111827')}
                               strokeWidth={2}
                               strokeLinecap="round"
                               strokeLinejoin="round"
@@ -2070,7 +2324,7 @@ export default function App() {
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isPhotoCardExpanded ? "M18 15l-6-6-6 6" : "M6 9l6 6 6-6"}
-                      stroke="#111827"
+                      stroke={themeColor('#111827')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -2111,7 +2365,16 @@ export default function App() {
                             updateField('photoMode', 'passport');
                             updateField('passportPhotoUploaded', true);
                             updateField('passportPhotoFileName', files[0].name);
+                            setErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.photo;
+                              return next;
+                            });
                             triggerToast('Passport photo uploaded: ' + files[0].name);
+                          } else if (formData.passportPhotoUploaded) {
+                            // The uploaded photo was removed, so the requirement is unmet again.
+                            updateField('passportPhotoUploaded', false);
+                            updateField('passportPhotoFileName', '');
                           }
                         }}
                       />
@@ -2140,6 +2403,13 @@ export default function App() {
 
                     {/* Camera Preview Area */}
                     <View style={styles.cameraPreviewBox}>
+                      {formData.livePhotoUri ? (
+                        <Image
+                          source={{ uri: formData.livePhotoUri }}
+                          style={{ width: 96, height: 128, borderRadius: 8 }}
+                          resizeMode="cover"
+                        />
+                      ) : (
                       <Svg width={34} height={34} viewBox="0 0 24 24" fill="none">
                         <Path
                           d="M1 1l22 22M21 21H3a2 2 0 01-2-2V8a2 2 0 012-2h3l2-3h6l2 3h1.17M9.88 9.88a3 3 0 104.24 4.24"
@@ -2149,8 +2419,9 @@ export default function App() {
                           strokeLinejoin="round"
                         />
                       </Svg>
+                      )}
                       <Text style={styles.cameraOffText}>
-                        {formData.isCameraAllowed ? 'Camera ready for capture' : 'Camera is off'}
+                        {formData.livePhotoUri ? 'Live photograph captured' : 'Camera is off'}
                       </Text>
                     </View>
 
@@ -2164,13 +2435,9 @@ export default function App() {
                     <TouchableOpacity
                       style={styles.allowCameraBtn}
                       activeOpacity={0.85}
-                      onPress={() => {
-                        updateField('photoMode', 'live');
-                        updateField('isCameraAllowed', true);
-                        triggerToast('Webcam access enabled. Live match confirmed.');
-                      }}
+                      onPress={handleAllowCamera}
                     >
-                      <Text style={styles.allowCameraBtnText}>Allow</Text>
+                      <Text style={styles.allowCameraBtnText}>{formData.livePhotoUri ? 'Retake' : 'Allow'}</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
@@ -2186,6 +2453,10 @@ export default function App() {
                 )}
               </View>
 
+              {errors.photo ? (
+                <Text style={[styles.errorText, { marginTop: 6, marginBottom: 8 }]}>{errors.photo}</Text>
+              ) : null}
+
               {/* CARD 2: Identity document */}
               <TouchableOpacity
                 activeOpacity={0.8}
@@ -2200,7 +2471,7 @@ export default function App() {
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isIdDocCardExpanded ? "M18 15l-6-6-6 6" : "M6 9l6 6 6-6"}
-                      stroke="#111827"
+                      stroke={themeColor('#111827')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -2233,12 +2504,14 @@ export default function App() {
                 <View style={styles.accordionHeaderRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.accordionCardTitle}>Supporting documents</Text>
-                    <Text style={styles.docCountSubtitle}>1 document · none uploaded yet</Text>
+                    <Text style={styles.docCountSubtitle}>
+                      {formData.supportingDocFileName ? '1 document · 1 uploaded' : '1 document · none uploaded yet'}
+                    </Text>
                   </View>
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
                     <Path
                       d={isSupportingDocCardExpanded ? "M18 15l-6-6-6 6" : "M6 9l6 6 6-6"}
-                      stroke="#111827"
+                      stroke={themeColor('#111827')}
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -2246,20 +2519,39 @@ export default function App() {
                   </Svg>
                 </View>
 
-                {/* Status Icon: Gray Circle Outline */}
+                {/* Status Icon: green check once attached, otherwise gray outline */}
                 <View style={{ marginTop: 8 }}>
-                  <View style={styles.grayStatusCircleOutline} />
+                  {formData.supportingDocFileName ? (
+                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+                      <Circle cx="12" cy="12" r="10" fill={UX4GColors.green600} />
+                      <Path d="M7.5 12l3 3 6-6" stroke={UX4GColors.white} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+                    </Svg>
+                  ) : (
+                    <View style={styles.grayStatusCircleOutline} />
+                  )}
                 </View>
 
                 {isSupportingDocCardExpanded && (
                   <View style={styles.docExpandedInner}>
-                    <Text style={styles.docInnerFilename}>Optional: Route plan or permit exemption certificate</Text>
+                    <Text style={styles.docInnerFilename}>
+                      {formData.supportingDocFileName || 'Optional: Route plan or permit exemption certificate'}
+                    </Text>
                     <TouchableOpacity
                       style={styles.uploadSmallOutlineBtn}
-                      onPress={() => triggerToast('Selected supporting document')}
+                      onPress={handleAttachSupportingDoc}
                     >
-                      <Text style={styles.uploadSmallOutlineBtnText}>+ Attach Document</Text>
+                      <Text style={styles.uploadSmallOutlineBtnText}>
+                        {formData.supportingDocFileName ? 'Replace Document' : '+ Attach Document'}
+                      </Text>
                     </TouchableOpacity>
+                    {formData.supportingDocFileName ? (
+                      <TouchableOpacity
+                        style={[styles.uploadSmallOutlineBtn, { marginTop: 8 }]}
+                        onPress={() => updateField('supportingDocFileName', '')}
+                      >
+                        <Text style={styles.uploadSmallOutlineBtnText}>Remove</Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
                 )}
               </TouchableOpacity>
@@ -2752,7 +3044,7 @@ export default function App() {
                   <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
                     <Path
                       d="M20 6L9 17l-5-5"
-                      stroke="#FFFFFF"
+                      stroke={themeColor('#FFFFFF')}
                       strokeWidth={3}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -2773,7 +3065,7 @@ export default function App() {
               {/* QR Code Container Card */}
               <View style={styles.qrCardContainer}>
                 <Svg width={220} height={220} viewBox="0 0 29 29">
-                  <Path d={PERMIT_QR_PATH_D} fill="#111827" />
+                  <Path d={PERMIT_QR_PATH_D} fill={themeColor('#111827')} />
                 </Svg>
               </View>
 
@@ -2840,10 +3132,10 @@ export default function App() {
               <View style={styles.checkpointInfoAlert}>
                 <View style={styles.checkpointInfoBadge}>
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                    <Circle cx={12} cy={12} r={10} fill="#0D9488" />
+                    <Circle cx={12} cy={12} r={10} fill={themeColor('#0D9488')} />
                     <Path
                       d="M12 16v-4M12 8h.01"
-                      stroke="#FFFFFF"
+                      stroke={themeColor('#FFFFFF')}
                       strokeWidth={2.5}
                       strokeLinecap="round"
                     />
@@ -3057,7 +3349,7 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
+const createLightStyles = () => ({
   safeArea: {
     flex: 1,
     backgroundColor: UX4GColors.white,
@@ -3551,6 +3843,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   bankErrorText: {
+    fontSize: 12,
+    color: UX4GColors.error,
+    marginTop: 4,
+  },
+  errorText: {
     fontSize: 12,
     color: UX4GColors.error,
     marginTop: 4,
@@ -4332,6 +4629,8 @@ const styles = StyleSheet.create({
   },
 
 });
+
+applyUx4gColorScheme(false);
 `;
   }, []);
 
@@ -4492,7 +4791,7 @@ const styles = StyleSheet.create({
           border: `1px solid ${isDark ? UX4GColors.neutral700 : UX4GColors.neutral200}`,
         }}
       >
-        <iframe
+        <iframe sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerPolicy="strict-origin-when-cross-origin"
           src={snackUrl}
           style={{
             width: '100%',

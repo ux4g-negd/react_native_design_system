@@ -50,6 +50,51 @@ try {
   // react-native-image-picker not installed
 }
 
+// ── Expo fallbacks (Expo Go / Snack, where the bare RN pickers are unavailable) ──
+let ExpoDocumentPicker: any = null;
+try {
+  const mod = require('expo-document-picker');
+  ExpoDocumentPicker = typeof mod?.getDocumentAsync === 'function' ? mod : null;
+} catch (_e) {
+  // expo-document-picker not installed
+}
+
+let ExpoImagePicker: any = null;
+try {
+  const mod = require('expo-image-picker');
+  ExpoImagePicker = typeof mod?.launchCameraAsync === 'function' ? mod : null;
+} catch (_e) {
+  // expo-image-picker not installed
+}
+
+/**
+ * Unique id for an uploaded file entry. Prefers the platform CSPRNG
+ * (crypto.randomUUID / getRandomValues) and only falls back to a time-based
+ * id on runtimes without `crypto` (e.g. older Hermes). The id is a UI key only.
+ */
+function createFileId(): string {
+  const cryptoApi: any = (globalThis as any).crypto;
+  if (cryptoApi && typeof cryptoApi.randomUUID === 'function') {
+    return cryptoApi.randomUUID();
+  }
+  if (cryptoApi && typeof cryptoApi.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    cryptoApi.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+}
+
+function extensionToMimeType(ext: string): string {
+  if (ext === 'pdf') return 'application/pdf';
+  if (['jpg', 'jpeg'].includes(ext)) return 'image/jpeg';
+  if (ext === 'png') return 'image/png';
+  if (ext === 'gif') return 'image/gif';
+  if (['doc', 'docx'].includes(ext))
+    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  return '*/*';
+}
+
 // ── Toast hook (graceful fallback when outside provider) ────────────────────
 let useUx4gToastSafe: () => { showToast: (data: any) => void; dismiss: () => void } | null;
 try {
@@ -313,9 +358,47 @@ export const Ux4gFileUpload: React.FC<Ux4gFileUploadProps> = ({
         let fileSize: number;
         let fileUri: string;
 
-        if (fromCamera) {
+        if (fromCamera && !launchCamera && ExpoImagePicker) {
+          // Expo fallback: expo-image-picker
+          const permission = await ExpoImagePicker.requestCameraPermissionsAsync?.();
+          if (permission && permission.granted === false) {
+            showError('Permission Denied', 'Camera permission is required to scan documents.');
+            return;
+          }
+
+          const result = await ExpoImagePicker.launchCameraAsync({
+            mediaTypes: ExpoImagePicker.MediaTypeOptions?.Images ?? 'images',
+            quality: 0.8,
+          });
+          if (!result || result.canceled || result.cancelled) return;
+
+          const asset = result.assets?.[0] ?? result;
+          if (!asset || !asset.uri) return;
+
+          fileName = asset.fileName ?? `camera_${Date.now()}.jpg`;
+          fileSize = asset.fileSize ?? 0;
+          fileUri = asset.uri;
+        } else if (!fromCamera && !DocumentPicker && ExpoDocumentPicker) {
+          // Expo fallback: expo-document-picker
+          const result = await ExpoDocumentPicker.getDocumentAsync({
+            type: allowedExtensions.map((ext: string) => extensionToMimeType(ext)),
+            copyToCacheDirectory: true,
+            multiple: false,
+          });
+          if (!result || result.canceled || result.type === 'cancel') return;
+
+          const picked = result.assets?.[0] ?? result;
+          if (!picked || !picked.uri) return;
+
+          fileName = picked.name ?? `file_${Date.now()}`;
+          fileSize = picked.size ?? 0;
+          fileUri = picked.uri;
+        } else if (fromCamera) {
           if (!launchCamera) {
-            showError('Missing Dependency', 'react-native-image-picker is not installed.');
+            showError(
+              'Missing Dependency',
+              'react-native-image-picker (or expo-image-picker) is not installed.',
+            );
             return;
           }
 
@@ -364,7 +447,10 @@ export const Ux4gFileUpload: React.FC<Ux4gFileUploadProps> = ({
           fileUri = asset.uri ?? '';
         } else {
           if (!DocumentPicker) {
-            showError('Missing Dependency', 'react-native-document-picker is not installed.');
+            showError(
+              'Missing Dependency',
+              'react-native-document-picker (or expo-document-picker) is not installed.',
+            );
             return;
           }
 
@@ -387,15 +473,7 @@ export const Ux4gFileUpload: React.FC<Ux4gFileUploadProps> = ({
           }
 
           const result = await DocumentPicker.pick({
-            type: allowedExtensions.map((ext: string) => {
-              if (ext === 'pdf') return 'application/pdf';
-              if (['jpg', 'jpeg'].includes(ext)) return 'image/jpeg';
-              if (ext === 'png') return 'image/png';
-              if (ext === 'gif') return 'image/gif';
-              if (['doc', 'docx'].includes(ext))
-                return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-              return '*/*';
-            }),
+            type: allowedExtensions.map((ext: string) => extensionToMimeType(ext)),
           });
 
           const picked = Array.isArray(result) ? result[0] : result;
@@ -423,7 +501,7 @@ export const Ux4gFileUpload: React.FC<Ux4gFileUploadProps> = ({
         }
 
         const newFile: UploadedFile = {
-          id: `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+          id: createFileId(),
           name: fileName,
           fileSize,
           status: UploadStatus.idle,
@@ -476,6 +554,8 @@ export const Ux4gFileUpload: React.FC<Ux4gFileUploadProps> = ({
   // ── Remove file ────────────────────────────────────────────────────────
   const removeFile = useCallback(
     (id: string) => {
+      // A slot was freed, so a previous "Max files reached" style error no longer applies.
+      setHasGlobalError(false);
       setFiles((prev) => {
         const next = prev.filter((f) => f.id !== id);
         onFilesChanged?.(next);

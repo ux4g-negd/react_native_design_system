@@ -412,7 +412,11 @@ function buildCommonStylesFile(appCode: string): string {
     .slice(stylesStart)
     .trim()
     .replace('const STATUSBAR_HEIGHT =', 'export const STATUSBAR_HEIGHT =')
-    .replace('const styles = StyleSheet.create(', 'export const styles = StyleSheet.create(');
+    .replace('const styles = StyleSheet.create(', 'export const styles = StyleSheet.create(')
+    // The page code wraps its styles in a light/dark factory; the modular project keeps
+    // the plain light StyleSheet, so turn the factory back into an exported StyleSheet.
+    .replace('const createLightStyles = () => ({', 'export const styles = StyleSheet.create({')
+    .replace(/\n\s*applyUx4gColorScheme\(false\);[^\n]*/, '');
 
   return `import { StyleSheet, Platform, StatusBar } from 'react-native';
 import { UX4GColors } from 'ux4g-react-native-components';
@@ -1483,6 +1487,7 @@ import {
   HotelAcknowledgementInfo,
   DocSectionKey,
   DocSlotKey,
+  DocFilesState,
   UploadedDocFile,
 } from './src/types/hotel';
 import {
@@ -1607,6 +1612,30 @@ export default function App() {
           : prev.applicantCityVillage,
       };
     });
+    if (checked) {
+      // The copied fields are now filled, so their validation messages must go.
+      const filledKeys: string[] = [];
+      if ((formData.pinCode || '').trim()) filledKeys.push('applicantPinCode');
+      if (formData.stateUT.length) filledKeys.push('applicantStateUT');
+      if (formData.district.length) filledKeys.push('applicantDistrict');
+      if (formData.subDistrict.length) filledKeys.push('applicantSubDistrict');
+      if (formData.cityVillage.length) filledKeys.push('applicantCityVillage');
+      clearErrorsFor(filledKeys);
+    }
+  };
+
+  const clearErrorsFor = (keys: string[]) => {
+    setErrors((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      keys.forEach((key) => {
+        if (next[key]) {
+          delete next[key];
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
   };
 
   const toggleAuthSameAsApplicant = (checked: boolean) => {
@@ -1623,6 +1652,13 @@ export default function App() {
           : ['self'],
       };
     });
+    if (checked) {
+      const filledKeys = ['authPersonRelationship'];
+      if ((formData.applicantFullName || '').trim()) filledKeys.push('authPersonName');
+      if ((formData.applicantMobile || '').trim()) filledKeys.push('authPersonMobile');
+      if ((formData.applicantEmail || '').trim()) filledKeys.push('authPersonEmail');
+      clearErrorsFor(filledKeys);
+    }
   };
 
   const handleContinueStep2 = () => {
@@ -1717,6 +1753,23 @@ export default function App() {
   };
 
   const handleContinueStep6 = () => {
+    const df: Partial<DocFilesState> = formData.docFiles || {};
+    const requiredDocs: { key: DocSlotKey; label: string }[] = [
+      { key: 'premises_ownership', label: 'Proof of ownership or lease of the premises' },
+      { key: 'premises_occupancy', label: 'Occupancy or completion certificate' },
+      { key: 'premises_site_plan', label: 'Site plan and floor plan' },
+      { key: 'clearance_fire', label: 'Fire safety clearance / NOC' },
+      { key: 'clearance_insurance', label: 'Public liability insurance policy' },
+      { key: 'identity_pan_entity', label: 'Applicant PAN & incorporation proof' },
+      { key: 'identity_tariff_card', label: 'Published room tariff schedule' },
+    ];
+    const missing = requiredDocs
+      .filter((doc) => !df[doc.key] || (df[doc.key] || []).length === 0)
+      .map((doc) => doc.label);
+    if (missing.length > 0) {
+      alert('Please upload all required (*) documents before continuing: ' + missing.join(', '));
+      return;
+    }
     setStep(7);
   };
 
@@ -2066,6 +2119,8 @@ export function buildHotelModularProject(fullAppCodeString: string): Record<stri
           react: '18.2.0',
           'react-native': '0.74.5',
           'react-native-svg': '15.2.0',
+          'expo-document-picker': '~12.0.2',
+          'expo-image-picker': '~15.0.7',
           'ux4g-react-native-components': '^1.2.2',
         },
         devDependencies: {
@@ -2084,7 +2139,7 @@ export function buildHotelModularProject(fullAppCodeString: string): Record<stri
           slug: 'ux4g-hotel-registration-flow',
           version: '1.0.0',
           orientation: 'portrait',
-          userInterfaceStyle: 'light',
+          userInterfaceStyle: 'automatic',
           splash: {
             resizeMode: 'contain',
             backgroundColor: '#ffffff',

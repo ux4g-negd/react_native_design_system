@@ -8,4 +8,14 @@ lib/
 *.keystore
 *.jks
 *.p12
-SAST_React_Native_Design_System_SECURITY_REPORT_13_nov_26.html
+
+# Security scan reports (generated output, not part of the package or Storybook)
+SAST_*.html
+*SECURITY_REPORT*.html
+
+# Storybook production build (Docker and Netlify build it from source)
+storybook/dist/
+
+# Local audit / scan output
+scratch/*audit*.json
+scratch/sast_scan*

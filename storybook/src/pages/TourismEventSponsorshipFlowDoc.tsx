@@ -9,7 +9,7 @@ interface TourismEventSponsorshipFlowDocProps {
 }
 
 // Official Snack ID for Tourism Event Sponsorship Flow (Complete 5-Step Connected Flow)
-const SNACK_ID = 'xboClRwqL0oGe7UnBW3HK';
+const SNACK_ID = '5TD50sGo8AEMTaJvf6VWn';
 
 export const TourismEventSponsorshipFlowDoc: React.FC<TourismEventSponsorshipFlowDocProps> = ({ isDark }) => {
   const [isDownloadingZip, setIsDownloadingZip] = useState<boolean>(false);
@@ -43,6 +43,7 @@ import {
   StatusBar,
   Platform,
   Modal,
+  useColorScheme,
 } from 'react-native';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
 import {
@@ -60,9 +61,133 @@ import {
   Ux4gDatePicker,
   Ux4gTextArea,
   Ux4gThemeProvider,
-  UX4GColors,
+  UX4GColors as UX4GBaseColors,
 } from 'ux4g-react-native-components';
 import NationalEmblem from './NationalEmblem';
+import * as DocumentPicker from 'expo-document-picker';
+
+// ── Dark mode support ──────────────────────────────────────────────────────
+// The device colour scheme (useColorScheme) drives the whole flow. In dark
+// mode the UX4G palette is swapped for a lightness-inverted copy (same hues),
+// the StyleSheet is rebuilt from it, and Ux4gThemeProvider receives isDark so
+// the UX4G components switch to their own dark tokens.
+const UX4GColors = { ...UX4GBaseColors };
+let isDarkPaletteActive = false;
+let styles = null;
+
+const parseColorValue = (value) => {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  const hexMatch = /^#([0-9a-fA-F]{3,8})$/.exec(v);
+  if (hexMatch) {
+    let h = hexMatch[1];
+    if (h.length === 3 || h.length === 4) {
+      h = h.split('').map((ch) => ch + ch).join('');
+    }
+    if (h.length !== 6 && h.length !== 8) return null;
+    return {
+      r: parseInt(h.slice(0, 2), 16),
+      g: parseInt(h.slice(2, 4), 16),
+      b: parseInt(h.slice(4, 6), 16),
+      a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1,
+      hexAlpha: h.length === 8 ? h.slice(6, 8) : '',
+      format: 'hex',
+    };
+  }
+  const rgbMatch = /^rgba?[(]([^)]*)[)]$/i.exec(v);
+  if (rgbMatch) {
+    const parts = rgbMatch[1].split(',').map((p) => parseFloat(p));
+    if (parts.length < 3 || parts.some((p) => isNaN(p))) return null;
+    return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1, format: 'rgb' };
+  }
+  return null;
+};
+
+const invertLightness = (r, g, b) => {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  let h = 0;
+  let s = 0;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+    else if (max === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    h /= 6;
+  }
+  // White maps to a near-black surface, black maps to an off-white text tone.
+  const nl = 0.08 + (1 - l) * 0.86;
+  if (s === 0) {
+    const grey = Math.round(nl * 255);
+    return [grey, grey, grey];
+  }
+  const hue2rgb = (p, q, t) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  const q = nl < 0.5 ? nl * (1 + s) : nl + s - nl * s;
+  const p = 2 * nl - q;
+  return [hue2rgb(p, q, h + 1 / 3), hue2rgb(p, q, h), hue2rgb(p, q, h - 1 / 3)].map((x) =>
+    Math.round(x * 255)
+  );
+};
+
+const toHexByte = (n) => (n < 16 ? '0' : '') + n.toString(16);
+
+const toDarkColor = (value) => {
+  const c = parseColorValue(value);
+  if (!c || c.a === 0) return value;
+  // Keep translucent dark scrims (modal backdrops, shadows) dark.
+  if (c.a < 1 && (c.r + c.g + c.b) / 3 < 60) return value;
+  const rgb = invertLightness(c.r, c.g, c.b);
+  if (c.format === 'hex') return '#' + rgb.map(toHexByte).join('') + c.hexAlpha;
+  return 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + c.a + ')';
+};
+
+const DARK_UX4G_COLORS = Object.keys(UX4GBaseColors).reduce((acc, key) => {
+  acc[key] = toDarkColor(UX4GBaseColors[key]);
+  return acc;
+}, {});
+
+const toDarkStyles = (node) => {
+  if (Array.isArray(node)) return node.map(toDarkStyles);
+  if (!node || typeof node !== 'object') return node;
+  const out = {};
+  Object.keys(node).forEach((key) => {
+    const val = node[key];
+    if (typeof val === 'string' && /color$/i.test(key) && key !== 'shadowColor') {
+      out[key] = toDarkColor(val);
+    } else if (val && typeof val === 'object') {
+      out[key] = toDarkStyles(val);
+    } else {
+      out[key] = val;
+    }
+  });
+  return out;
+};
+
+// Use for literal colours in JSX so they follow the active colour scheme.
+const themeColor = (color) => (isDarkPaletteActive ? toDarkColor(color) : color);
+
+const applyUx4gColorScheme = (isDark) => {
+  if (styles && isDarkPaletteActive === isDark) return;
+  isDarkPaletteActive = false;
+  Object.assign(UX4GColors, UX4GBaseColors);
+  const lightStyles = createLightStyles();
+  styles = StyleSheet.create(isDark ? toDarkStyles(lightStyles) : lightStyles);
+  if (isDark) Object.assign(UX4GColors, DARK_UX4G_COLORS);
+  isDarkPaletteActive = isDark;
+};
 
 // Helper to parse 'DD/MM/YYYY' or ISO string to Date object
 const parseDate = (str) => {
@@ -192,6 +317,9 @@ const CLEARANCE_STATUS_OPTIONS = [
 ];
 
 export default function App() {
+  const colorScheme = useColorScheme();
+  const isDarkMode = colorScheme === 'dark';
+  applyUx4gColorScheme(isDarkMode);
   const [step, setStep] = useState(1);
   const [isNavMenuOpen, setIsNavMenuOpen] = useState(false);
   const [savedTime, setSavedTime] = useState('3:14 PM');
@@ -437,24 +565,37 @@ export default function App() {
     }));
   };
 
-  const handleUploadDoc = (key) => {
-    const sampleFiles = {
-      docOrgRegistration: 'MH_Tourism_Vendor_Registration_Certificate.pdf',
-      docProfilePastEvents: 'ABC_Foundation_Profile_and_Past_Festivals.pdf',
-      docEventProposal: 'Konkan_Carnival_2026_Proposal_Deck.pdf',
-      docBudgetSheet: 'Itemised_Event_Budget_Sheet.xlsx',
-    };
-    const docNames = {
-      docOrgRegistration: 'Organisation registration certificate',
-      docProfilePastEvents: 'Profile and past events',
-      docEventProposal: 'Concept deck or event proposal',
-      docBudgetSheet: 'Estimated event budget sheet',
-    };
+  const DOC_NAMES = {
+    docOrgRegistration: 'Organisation registration certificate',
+    docProfilePastEvents: 'Profile and past events',
+    docEventProposal: 'Concept deck or event proposal',
+    docBudgetSheet: 'Estimated event budget sheet',
+  };
 
-    const fileName = sampleFiles[key] || 'Document.pdf';
+  // Opens the device file picker (expo-document-picker) and stores the chosen file name.
+  const handleUploadDoc = async (key) => {
+    let picked = null;
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: '*/*',
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (!result || result.canceled || result.type === 'cancel') return;
+      picked = result.assets && result.assets.length ? result.assets[0] : result;
+    } catch (e) {
+      triggerToast('Could not open the file picker. Please try again.');
+      return;
+    }
+    if (!picked || !picked.name) return;
+    if (picked.size && picked.size > 10 * 1024 * 1024) {
+      triggerToast(picked.name + ' is larger than 10 MB. Please choose a smaller file.');
+      return;
+    }
+
     setFormData((prev) => ({
       ...prev,
-      [key]: fileName,
+      [key]: picked.name,
     }));
     if (errors[key]) {
       setErrors((prev) => {
@@ -463,16 +604,22 @@ export default function App() {
         return next;
       });
     }
-    triggerToast((docNames[key] || 'Document') + ' updated successfully');
+    triggerToast((DOC_NAMES[key] || 'Document') + ' updated successfully');
   };
 
   const handleContinueStep3 = () => {
     const errs = {};
-    if (!formData.docOrgRegistration) {
-      errs.docOrgRegistration = 'Organisation registration certificate is required';
+    Object.keys(DOC_NAMES).forEach((key) => {
+      if (!formData[key]) errs[key] = DOC_NAMES[key] + ' is required';
+    });
+    if (Object.keys(errs).length > 0) {
       setErrors(errs);
-      setDocSectionsExpanded((prev) => ({ ...prev, organisation: true }));
-      triggerToast('Please upload organisation registration certificate');
+      setDocSectionsExpanded((prev) => ({
+        ...prev,
+        organisation: prev.organisation || !!(errs.docOrgRegistration || errs.docProfilePastEvents),
+        event: prev.event || !!(errs.docEventProposal || errs.docBudgetSheet),
+      }));
+      triggerToast('Please upload all required (*) documents');
       scrollRef.current?.scrollTo({ y: 0, animated: true });
       return;
     }
@@ -498,7 +645,16 @@ export default function App() {
     }
 
     setErrors({});
-    const randomAppSuffix = Math.floor(100000 + Math.random() * 900000);
+    // 6-digit demo application number from the platform CSPRNG when available.
+    const cryptoApi = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
+    let randomAppSuffix;
+    if (cryptoApi && typeof cryptoApi.getRandomValues === 'function') {
+      const randomBuffer = new Uint32Array(1);
+      cryptoApi.getRandomValues(randomBuffer);
+      randomAppSuffix = 100000 + (randomBuffer[0] % 900000);
+    } else {
+      randomAppSuffix = Math.floor(100000 + Math.random() * 900000);
+    }
     const newAppNumber = 'TE-2026-' + randomAppSuffix;
     setFormData((prev) => ({
       ...prev,
@@ -535,9 +691,19 @@ export default function App() {
   };
 
   const jumpToStep = (targetStep) => {
+    setIsNavMenuOpen(false);
+    if (targetStep === step) return;
+    if (targetStep > step) {
+      // Going forwards must pass the current step's validation, one step at a time.
+      if (targetStep === step + 1) {
+        handleContinue();
+      } else {
+        triggerToast('Please complete Step ' + step + ' and continue step by step.');
+      }
+      return;
+    }
     setErrors({});
     setStep(targetStep);
-    setIsNavMenuOpen(false);
     scrollRef.current?.scrollTo({ y: 0, animated: true });
   };
 
@@ -552,7 +718,7 @@ export default function App() {
   const activeMeta = STEP_METADATA[step] || STEP_METADATA[1];
 
   return (
-    <Ux4gThemeProvider>
+    <Ux4gThemeProvider isDark={isDarkMode}>
       <SafeAreaView style={styles.safeArea}>
         <StatusBar barStyle="light-content" backgroundColor={UX4GColors.primary} />
 
@@ -608,7 +774,7 @@ export default function App() {
               variant="successLight"
               height={34}
               title={'Saved ' + savedTime}
-              titleStyle={{ fontSize: 12.5, fontWeight: '600', color: '#166534', includeFontPadding: false }}
+              titleStyle={{ fontSize: 12.5, fontWeight: '600', color: themeColor('#166534'), includeFontPadding: false }}
               contentAlignment="right"
               leadingIcon={
                 <View style={{ marginRight: -10, justifyContent: 'center', alignItems: 'center' }}>
@@ -627,7 +793,7 @@ export default function App() {
               paddingStyle={{ paddingVertical: 4, paddingHorizontal: 12 }}
               marginStyle={{ marginHorizontal: 0, marginVertical: 0 }}
               containerStyle={{
-                backgroundColor: '#f2fcef',
+                backgroundColor: themeColor('#f2fcef'),
                 borderColor: 'transparent',
                 borderWidth: 0,
                 elevation: 0,
@@ -1213,6 +1379,15 @@ export default function App() {
                       onPress={() => handleUploadDoc('docOrgRegistration')}
                       style={styles.docActionButton}
                     />
+                    {errors.docOrgRegistration && (
+                      <View style={styles.errorCaptionRow}>
+                        <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
+                          <Circle cx={12} cy={12} r={10} stroke={UX4GColors.red600} strokeWidth={2} />
+                          <Path d="M12 8v5M12 16h.01" stroke={UX4GColors.red600} strokeWidth={2} strokeLinecap="round" />
+                        </Svg>
+                        <Text style={styles.errorCaptionText}>{errors.docOrgRegistration}</Text>
+                      </View>
+                    )}
 
                     <View style={styles.docItemDivider} />
 
@@ -1386,6 +1561,15 @@ export default function App() {
                       onPress={() => handleUploadDoc('docEventProposal')}
                       style={styles.docActionButton}
                     />
+                    {errors.docEventProposal && (
+                      <View style={styles.errorCaptionRow}>
+                        <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
+                          <Circle cx={12} cy={12} r={10} stroke={UX4GColors.red600} strokeWidth={2} />
+                          <Path d="M12 8v5M12 16h.01" stroke={UX4GColors.red600} strokeWidth={2} strokeLinecap="round" />
+                        </Svg>
+                        <Text style={styles.errorCaptionText}>{errors.docEventProposal}</Text>
+                      </View>
+                    )}
 
                     <View style={styles.docItemDivider} />
 
@@ -1427,6 +1611,15 @@ export default function App() {
                       onPress={() => handleUploadDoc('docBudgetSheet')}
                       style={styles.docActionButton}
                     />
+                    {errors.docBudgetSheet && (
+                      <View style={styles.errorCaptionRow}>
+                        <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
+                          <Circle cx={12} cy={12} r={10} stroke={UX4GColors.red600} strokeWidth={2} />
+                          <Path d="M12 8v5M12 16h.01" stroke={UX4GColors.red600} strokeWidth={2} strokeLinecap="round" />
+                        </Svg>
+                        <Text style={styles.errorCaptionText}>{errors.docBudgetSheet}</Text>
+                      </View>
+                    )}
                   </View>
                 )}
               </Ux4gCard>
@@ -1823,7 +2016,7 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
+const createLightStyles = () => ({
   safeArea: {
     flex: 1,
     backgroundColor: UX4GColors.white,
@@ -2959,6 +3152,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
+
+applyUx4gColorScheme(false);
 `;
   }, []);
 
@@ -3110,7 +3305,7 @@ const styles = StyleSheet.create({
             border: `1px solid ${isDark ? UX4GColors.neutral700 : UX4GColors.neutral200}`,
           }}
         >
-          <iframe
+          <iframe sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerPolicy="strict-origin-when-cross-origin"
             src={snackUrl}
             style={{
               width: '100%',

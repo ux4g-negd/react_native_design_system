@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
     const snackUrl = `https://snack.expo.dev/embedded?platform=android&supportedPlatforms=ios,android&theme=${isDark ? 'dark' : 'light'}&name=Ux4gEmptyState%20Preview&preview=true&hideNavigation=true&hideDevTools=true&hideConsole=true&dependencies=ux4g-react-native-components@1.2.2,react-native-svg@*&code=${encodeURIComponent(snackCodeString)}`;
 
     return (
-      <iframe
+      <iframe sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerPolicy="strict-origin-when-cross-origin"
         src={snackUrl}
         style={{ width: '100%', height: '600px', border: 'none', borderRadius: '8px' }}
         title="Expo Snack EmptyState Preview"

@@ -222,7 +222,14 @@ export const STEP_METADATA: Record<number, StepMeta> = {
 }
 
 function buildCommonStylesFile(appCode: string): string {
-  const stylesBlock = sliceBetween(appCode, 'const styles = StyleSheet.create({', '});\n', 'commonStyles');
+  // The page code builds its styles through a light/dark factory (createLightStyles); the
+  // modular project keeps a plain StyleSheet, so accept either form and emit the plain one.
+  const legacyMarker = 'const styles = StyleSheet.create({';
+  const themedMarker = 'const createLightStyles = () => ({';
+  const stylesBlock = appCode.includes(legacyMarker)
+    ? sliceBetween(appCode, legacyMarker, '});\n', 'commonStyles')
+    : legacyMarker +
+      sliceBetween(appCode, themedMarker, '});\n', 'commonStyles').slice(themedMarker.length);
   return `import { StyleSheet, Platform } from 'react-native';
 import { UX4GColors } from 'ux4g-react-native-components';
 
@@ -551,6 +558,8 @@ export function buildTourismProjectModularProject(fullAppCode: string): Record<s
         react: '18.2.0',
         'react-native': '0.74.5',
         'react-native-svg': '15.2.0',
+        'expo-document-picker': '~12.0.2',
+        'expo-image-picker': '~15.0.7',
         'ux4g-react-native-components': 'latest',
       },
       devDependencies: {
@@ -570,7 +579,7 @@ export function buildTourismProjectModularProject(fullAppCode: string): Record<s
         slug: 'tourism-project-approval-flow',
         version: '1.0.0',
         orientation: 'portrait',
-        userInterfaceStyle: 'light',
+        userInterfaceStyle: 'automatic',
         newArchEnabled: true,
       },
     },

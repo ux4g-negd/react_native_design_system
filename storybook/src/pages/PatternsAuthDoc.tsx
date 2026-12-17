@@ -252,7 +252,7 @@ const styles = StyleSheet.create({
     )}`;
 
     return (
-      <iframe
+      <iframe sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerPolicy="strict-origin-when-cross-origin"
         src={snackUrl}
         style={{ width: '100%', height: '580px', border: 'none', borderRadius: '8px' }}
         title="Expo Snack Auth Pattern Preview"
